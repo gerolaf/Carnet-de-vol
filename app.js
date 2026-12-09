@@ -255,7 +255,12 @@ async function getOpenSkyHeaders() {
 
 async function jsonFetch(url) {
   const headers = await getOpenSkyHeaders();
-  const res = await fetch(url, { headers });
+  let res;
+  try {
+    res = await fetch(url, { headers });
+  } catch (err) {
+    throw new Error('Impossible de joindre OpenSky depuis le navigateur (réseau ou blocage) : ' + err.message);
+  }
   if (res.status === 429) {
     throw new Error('Quota OpenSky atteint. Réessayez plus tard, ou ajoutez vos identifiants OpenSky dans Réglages.');
   }
