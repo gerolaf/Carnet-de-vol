@@ -4,10 +4,20 @@ Une petite application web sans backend : vous saisissez la **date** et le **num
 
 ## Utilisation
 
-### En ligne (GitHub Pages)
+### En ligne (recommandé : Netlify, avec serveur intégré)
+
+L'API OpenSky bloque les navigateurs (CORS). Hébergée sur Netlify, l'app inclut un mini-serveur qui contourne ce blocage de façon fiable :
+
+1. Ouvrez [app.netlify.com](https://app.netlify.com) et choisissez **Sign up with GitHub** (utilisez votre compte GitHub existant).
+2. **Add new site** → **Import an existing project** → **Deploy with GitHub** → sélectionnez `Carnet-de-vol`.
+3. Laissez les options par défaut → **Deploy**. Attendez ~1 minute.
+4. Votre app est en ligne sur `https://<nom-du-site>.netlify.app` — rien d'autre à configurer.
+
+### En ligne (GitHub Pages, sans serveur)
 
 1. Sur GitHub : **Settings → Pages** → *Source* : **Deploy from a branch**, branche **main**, dossier **/ (root)** → **Save**.
-2. Attendez 1 à 2 minutes, puis ouvrez `https://gerolaf.github.io/Carnet-de-vol/`.
+2. Ouvrez `https://gerolaf.github.io/Carnet-de-vol/`.
+3. Sur GitHub Pages, l'app dépend des relais publics (instables) ou d'un relais personnel (voir plus bas) : préférez Netlify.
 
 ### En local
 
@@ -49,4 +59,5 @@ Le relais ne transmet que des requêtes vers `opensky-network.org` et `auth.open
 - `index.html` — page unique (interface, modales)
 - `style.css` — styles
 - `app.js` — logique : recherche, OpenSky/adsbdb, IndexedDB, carte Leaflet + heatmap
-- `worker.js` — relais Cloudflare optionnel pour contourner le blocage CORS d'OpenSky
+- `netlify/functions/opensky.mjs` — serveur intégré Netlify (contournement du blocage CORS d'OpenSky)
+- `worker.js` — relais Cloudflare optionnel, si vous préférez GitHub Pages + relais dédié

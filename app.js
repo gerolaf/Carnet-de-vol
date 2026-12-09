@@ -233,7 +233,7 @@ const CORS_RELAYS = [
   (url) => 'https://corsproxy.io/?url=' + encodeURIComponent(url),
 ];
 
-let relayUsed = false;
+let relayUsed = null;
 
 function fetchWithTimeout(url, options, ms = 25000) {
   const ctrl = new AbortController();
@@ -292,20 +292,20 @@ async function jsonFetch(url) {
   const hasCreds = Object.prototype.hasOwnProperty.call(headers, 'Authorization');
   const relayBase = getRelayBase();
   const attempts = [];
+  attempts.push({ url: '/api/opensky?target=' + encodeURIComponent(url), label: 'serveur intégré' });
   if (relayBase) {
     attempts.push({ url: relayBase + '?target=' + encodeURIComponent(url), label: 'relais personnel' });
-  } else {
-    attempts.push({ url: url, label: 'direct' });
-    if (!hasCreds) {
-      for (const mk of CORS_RELAYS) attempts.push({ url: mk(url), label: 'relais public' });
-    }
+  }
+  attempts.push({ url: url, label: 'direct' });
+  if (!hasCreds && !relayBase) {
+    for (const mk of CORS_RELAYS) attempts.push({ url: mk(url), label: 'relais public' });
   }
   let lastError = null;
   for (const attempt of attempts) {
     try {
       const res = await fetchWithTimeout(attempt.url, { headers });
       if (res.ok) {
-        relayUsed = attempt.label !== 'direct';
+        relayUsed = attempt.label !== 'direct' ? attempt.label : null;
         return res.json();
       }
       if (res.status === 404) return null;
@@ -420,7 +420,7 @@ async function confirmAndSave(candidate, meta) {
   saveVisible();
   await reloadFlights();
   setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + path.length + ' points GPS' +
-    (relayUsed ? ', via relais public' : '') + ').', 'success');
+    (relayUsed ? ', via ' + relayUsed : '') + ').', 'success');
 }
 
 function openChooser(candidates, meta, manualMode) {
