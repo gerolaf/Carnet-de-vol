@@ -297,14 +297,21 @@ async function searchCandidates(depIcao, arrIcao, win) {
   }
   const results = await Promise.allSettled(urls.map(jsonFetch));
   const merged = new Map();
+  const errors = [];
   for (const r of results) {
-    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
-    for (const f of r.value) {
-      const key = f.icao24 + '|' + f.firstSeen;
-      if (!merged.has(key)) merged.set(key, f);
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      for (const f of r.value) {
+        const key = f.icao24 + '|' + f.firstSeen;
+        if (!merged.has(key)) merged.set(key, f);
+      }
+    } else if (r.status === 'rejected') {
+      errors.push(r.reason && r.reason.message ? r.reason.message : String(r.reason));
     }
   }
-  return [...merged.values()].sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0));
+  return {
+    candidates: [...merged.values()].sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0)),
+    errors,
+  };
 }
 
 async function fetchTrack(icao24, firstSeen) {
@@ -413,7 +420,10 @@ async function handleSearch(event) {
       return;
     }
 
-    const candidates = await searchCandidates(depIcao, arrIcao, win);
+    const { candidates, errors } = await searchCandidates(depIcao, arrIcao, win);
+    if (candidates.length === 0 && errors.length) {
+      throw new Error(errors[0] + (errors.length > 1 ? ' (+' + (errors.length - 1) + ' autre erreur)' : ''));
+    }
     const wanted = [norm];
     if (route && route.callsignIcao) wanted.push(normalizeCallsign(route.callsignIcao));
     const exact = candidates.filter((c) => wanted.includes(normalizeCallsign(c.callsign || '')));
@@ -438,7 +448,7 @@ async function handleSearch(event) {
       openChooser(candidates, meta, true);
     } else {
       setStatus('Aucun vol trouvé sur ' + depIcao + ' → ' + arrIcao + ' autour du ' + dateStr +
-        '. Vérifiez la date, les aéroports, ou OpenSky n\'a pas de données pour ce vol.', 'error');
+        '. Vérifiez la date et les aéroports ; si cela se répète, ajoutez vos identifiants OpenSky dans Réglages (le mode anonyme est très limité).', 'error');
     }
   } catch (err) {
     setStatus(err.message || 'Erreur inattendue pendant la recherche.', 'error');
