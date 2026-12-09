@@ -1,8 +1,0 @@
-[build]
-  publish = "."
-
-[[redirects]]
-  from = "/api/opensky"
-  to = "/.netlify/functions/opensky"
-  status = 200
-  force = true

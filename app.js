@@ -2,9 +2,6 @@
 
 const ADSBDB_URL = 'https://api.adsbdb.com/v0/callsign/';
 const ADSBDB_REGISTRATION_URL = 'https://api.adsbdb.com/v0/registration/';
-const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
-const OPENSKY_URL = 'https://opensky-network.org/api';
-const OPENSKY_TOKEN_URL =
   'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
 
 const AIRPORTS = [
@@ -107,36 +104,21 @@ let visibleIds = new Set();
 let map = null;
 let traceLayer = null;
 let heatLayer = null;
-let pendingCandidates = null;
 
 const els = {
   form: document.getElementById('search-form'),
   callsign: document.getElementById('callsign'),
   date: document.getElementById('date'),
   reg: document.getElementById('reg'),
-  hex: document.getElementById('hex'),
-  dep: document.getElementById('dep'),
-  arr: document.getElementById('arr'),
   status: document.getElementById('status'),
   btnSearch: document.getElementById('btn-search'),
   list: document.getElementById('flight-list'),
   empty: document.getElementById('empty-message'),
   count: document.getElementById('flight-count'),
-  heatToggle: document.getElementById('heat-toggle'),
-  airportsDatalist: document.getElementById('airports'),
   chooserOverlay: document.getElementById('chooser-overlay'),
   chooserTitle: document.getElementById('chooser-title'),
   chooserNote: document.getElementById('chooser-note'),
   chooserList: document.getElementById('chooser-list'),
-  chooserCancel: document.getElementById('chooser-cancel'),
-  settingsOverlay: document.getElementById('settings-overlay'),
-  settingsRelay: document.getElementById('osky-relay'),
-  settingsClientId: document.getElementById('osky-client-id'),
-  settingsClientSecret: document.getElementById('osky-client-secret'),
-  settingsSave: document.getElementById('settings-save'),
-  settingsClear: document.getElementById('settings-clear'),
-  settingsCancel: document.getElementById('settings-cancel'),
-  btnSettings: document.getElementById('btn-settings'),
   btnExport: document.getElementById('btn-export'),
   importFile: document.getElementById('import-file'),
 };
@@ -150,24 +132,10 @@ function normalizeCallsign(value) {
   return (value || '').trim().toUpperCase().replace(/[\s\-_.]/g, '');
 }
 
-function toIcao(code) {
-  const c = (code || '').trim().toUpperCase();
-  if (!c) return '';
-  if (airportByIcao.has(c)) return c;
-  if (airportByIata.has(c)) return airportByIata.get(c).icao;
-  return c;
-}
-
 function toIataOrIcao(code) {
   const c = (code || '').trim().toUpperCase();
   const a = airportByIcao.get(c) || airportByIata.get(c);
   return a && a.iata ? a.iata : c;
-}
-
-function computeWindow(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dayStart = Date.UTC(y, m - 1, d);
-  return { begin: Math.floor(dayStart / 1000) - 6 * 3600, end: Math.floor(dayStart / 1000) + 36 * 3600 };
 }
 
 function formatTime(unixSeconds) {
@@ -231,259 +199,10 @@ function loadVisible() {
   }
 }
 
-const CORS_RELAYS = [
-  (url) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
-  (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
-  (url) => 'https://proxy.cors.dev/' + url,
-];
-
-let relayUsed = null;
-
 function fetchWithTimeout(url, options, ms = 25000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   return fetch(url, { ...options, signal: ctrl.signal }).finally(() => clearTimeout(timer));
-}
-
-function getRelayBase() {
-  const raw = (localStorage.getItem('opensky_relay_url') || '').trim().replace(/\/+$/, '');
-  return raw.startsWith('https://') ? raw : '';
-}
-
-async function getOpenSkyHeaders() {
-  let creds = null;
-  try { creds = JSON.parse(localStorage.getItem('opensky_credentials') || 'null'); } catch { /* ignore */ }
-  if (!creds || !creds.clientId || !creds.clientSecret) return {};
-  let cached = null;
-  try { cached = JSON.parse(localStorage.getItem('opensky_token') || 'null'); } catch { /* ignore */ }
-  if (cached && cached.expiresAt > Date.now() + 30000) {
-    return { Authorization: 'Bearer ' + cached.token };
-  }
-  const body = new URLSearchParams({
-    grant_type: 'client_credentials',
-    client_id: creds.clientId,
-    client_secret: creds.clientSecret,
-  });
-  const relayBase = getRelayBase();
-  const tokenUrls = [];
-  if (relayBase) tokenUrls.push(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
-  tokenUrls.push(OPENSKY_TOKEN_URL);
-  tokenUrls.push('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
-  tokenUrls.push('https://api.allorigins.win/raw?url=' + encodeURIComponent(OPENSKY_TOKEN_URL));
-  tokenUrls.push('https://proxy.cors.dev/' + OPENSKY_TOKEN_URL);
-  const tokenUrlLabels = new Map();
-  if (relayBase) tokenUrlLabels.set(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais personnel');
-  tokenUrlLabels.set(OPENSKY_TOKEN_URL, 'direct');
-  tokenUrlLabels.set('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'serveur intégré');
-  tokenUrlLabels.set('https://api.allorigins.win/raw?url=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais public');
-  tokenUrlLabels.set('https://proxy.cors.dev/' + OPENSKY_TOKEN_URL, 'relais public');
-  const problems = [];
-  for (const tokenUrl of tokenUrls) {
-    const label = tokenUrlLabels.get(tokenUrl) || 'relais';
-    let res;
-    try {
-      res = await fetch(tokenUrl, { method: 'POST', body });
-    } catch (err) {
-      problems.push(label + ' : ' + (err && err.message ? err.message : 'réseau'));
-      continue;
-    }
-    if (!res.ok) {
-      let detail = '';
-      try {
-        const text = await res.text();
-        try {
-          const j = JSON.parse(text);
-          detail = j.error_description || j.error || '';
-        } catch {
-          detail = text.replace(/<[^>]*>/g, ' ').trim().slice(0, 100);
-        }
-      } catch { /* ignore */ }
-      if (res.status === 400 || res.status === 401) {
-        if (/invalid_client|invalid_grant|unauthorized_client/i.test(detail)) {
-          throw new Error('Identifiants OpenSky refusés par OpenSky même (raison : ' + detail +
-            '). Recopiez la valeur de clientId dans Client ID et celle de clientSecret dans Client Secret, sans les guillemets.');
-        }
-        problems.push(label + ' : relais indisponible (code ' + res.status +
-          (detail ? ' — ' + detail : '') + ')');
-        continue;
-      }
-      problems.push(label + ' : code ' + res.status + (detail ? ' — ' + detail : ''));
-      continue;
-    }
-    const data = await res.json();
-    const token = {
-      token: data.access_token,
-      expiresAt: Date.now() + (data.expires_in || 1800) * 1000,
-    };
-    localStorage.setItem('opensky_token', JSON.stringify(token));
-    return { Authorization: 'Bearer ' + token.token };
-  }
-  throw new Error('Authentification OpenSky impossible depuis ce navigateur et ce serveur (' +
-    problems.join(' | ') + '). Réessayez plus tard.');
-}
-
-function describeOpenSkyStatus(status) {
-  if (status === 429) return 'Quota OpenSky atteint. Réessayez plus tard, ou créez un compte gratuit sur opensky-network.org et ajoutez vos identifiants dans Réglages.';
-  if (status === 401 || status === 403) return 'OpenSky refuse la requête (authentification). Créez un compte et ajoutez vos identifiants dans Réglages.';
-  return 'Erreur renvoyée par OpenSky (code ' + status + ').';
-}
-
-async function jsonFetch(url) {
-  const headers = await getOpenSkyHeaders();
-  const hasCreds = Object.prototype.hasOwnProperty.call(headers, 'Authorization');
-  const relayBase = getRelayBase();
-  const attempts = [];
-  attempts.push({ url: '/api/opensky?target=' + encodeURIComponent(url), label: 'serveur intégré' });
-  if (relayBase) {
-    attempts.push({ url: relayBase + '?target=' + encodeURIComponent(url), label: 'relais personnel' });
-  }
-  attempts.push({ url: url, label: 'direct' });
-  if (!hasCreds && !relayBase) {
-    for (const mk of CORS_RELAYS) attempts.push({ url: mk(url), label: 'relais public' });
-  }
-  let lastError = null;
-  for (const attempt of attempts) {
-    try {
-      const res = await fetchWithTimeout(attempt.url, { headers });
-      if (res.ok) {
-        relayUsed = attempt.label !== 'direct' ? attempt.label : null;
-        return res.json();
-      }
-      if (res.status === 404) return null;
-      lastError = new Error(describeOpenSkyStatus(res.status));
-    } catch (err) {
-      lastError = new Error('Impossible de joindre OpenSky (' + attempt.label + ') : ' +
-        (err && err.message ? err.message : 'réseau'));
-    }
-  }
-  if (lastError) throw lastError;
-  throw new Error('OpenSky est injoignable.');
-}
-
-async function lookupRoute(callsign) {
-  try {
-    const res = await fetch(ADSBDB_URL + encodeURIComponent(callsign));
-    if (!res.ok) return null;
-    const data = await res.json();
-    const r = data && data.response;
-    if (!r || !r.flightroute) return null;
-    return {
-      callsignIcao: r.callsign_icao || (r.flightroute && r.flightroute.callsign_icao) || null,
-      origin: r.flightroute.origin || null,
-      destination: r.flightroute.destination || null,
-      aircraft: r.aircraft || null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function searchCandidates(depIcao, arrIcao, win) {
-  const urls = [];
-  if (depIcao) {
-    urls.push(OPENSKY_URL + '/flights/departure?airport=' + encodeURIComponent(depIcao) +
-      '&begin=' + win.begin + '&end=' + win.end);
-  }
-  if (arrIcao) {
-    urls.push(OPENSKY_URL + '/flights/arrival?airport=' + encodeURIComponent(arrIcao) +
-      '&begin=' + win.begin + '&end=' + win.end);
-  }
-  const results = await Promise.allSettled(urls.map(jsonFetch));
-  const merged = new Map();
-  const errors = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-      for (const f of r.value) {
-        const key = f.icao24 + '|' + f.firstSeen;
-        if (!merged.has(key)) merged.set(key, f);
-      }
-    } else if (r.status === 'rejected') {
-      errors.push(r.reason && r.reason.message ? r.reason.message : String(r.reason));
-    }
-  }
-  return {
-    candidates: [...merged.values()].sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0)),
-    errors,
-  };
-}
-
-async function fetchTrack(icao24, firstSeen) {
-  const data = await jsonFetch(OPENSKY_URL + '/tracks/all?icao24=' + encodeURIComponent(icao24) +
-    '&time=' + Math.floor(firstSeen));
-  if (!data || !Array.isArray(data.path) || data.path.length < 2) return null;
-  return data.path;
-}
-
-async function confirmAndSave(candidate, meta) {
-  setStatus('Téléchargement de la trace GPS…', 'info');
-  let path = null;
-  try {
-    path = await fetchTrack(candidate.icao24, candidate.firstSeen);
-  } catch (err) {
-    setStatus(err.message, 'error');
-    return;
-  }
-  if (!path) {
-    setStatus('Trace indisponible pour ce vol : les traces détaillées d\'OpenSky ne couvrent que les vols récents (environ 30 jours).', 'error');
-    return;
-  }
-  const record = {
-    id: normalizeCallsign(candidate.callsign || '') + '-' + meta.dateStr + '-' + candidate.icao24 + '-' + candidate.firstSeen,
-    callsign: (meta.callsignInput || candidate.callsign || '').trim().toUpperCase(),
-    callsignIcao: normalizeCallsign(candidate.callsign || ''),
-    date: meta.dateStr,
-    icao24: candidate.icao24,
-    registration: (meta.aircraft && meta.aircraft.registration) || null,
-    origin: {
-      icao: meta.depIcao,
-      iata: toIataOrIcao(meta.depIcao),
-      lat: meta.originLat,
-      lon: meta.originLon,
-    },
-    destination: {
-      icao: meta.arrIcao,
-      iata: toIataOrIcao(meta.arrIcao),
-      lat: meta.destLat,
-      lon: meta.destLon,
-    },
-    firstSeen: candidate.firstSeen,
-    lastSeen: candidate.lastSeen,
-    path,
-    fetchedAt: new Date().toISOString(),
-  };
-  try {
-    await dbPutMany([record]);
-  } catch (err) {
-    setStatus('Impossible d\'enregistrer le vol localement : ' + err, 'error');
-    return;
-  }
-  visibleIds.add(record.id);
-  saveVisible();
-  await reloadFlights();
-  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + path.length + ' points GPS' +
-    (relayUsed ? ', via ' + relayUsed : '') + ').', 'success');
-}
-
-function openChooser(candidates, meta, manualMode) {
-  pendingCandidates = candidates.map((c) => ({ c, meta }));
-  els.chooserTitle.textContent = candidates.length === 1 ? 'Confirmer le vol' : 'Plusieurs vols possibles';
-  els.chooserNote.textContent = manualMode
-    ? 'Aucun vol avec ce numéro dans la fenêtre : voici les autres vols trouvés sur ces aéroports à cette date. Choisissez le bon.'
-    : 'Plusieurs vols correspondent. Choisissez celui de votre carnet.';
-  els.chooserList.innerHTML = '';
-  for (const c of candidates.slice(0, 30)) {
-    const li = document.createElement('li');
-    const from = c.estDepartureAirport || meta.depIcao || '?';
-    const to = c.estArrivalAirport || meta.arrIcao || '?';
-    li.textContent = formatTime(c.firstSeen) + ' — ' + from + ' → ' + to +
-      ' (avion ' + (c.icao24 || '').toUpperCase() + ', ' + (c.callsign || '').trim() + ')';
-    li.addEventListener('click', () => {
-      els.chooserOverlay.classList.add('hidden');
-      confirmAndSave(c, meta);
-    });
-    els.chooserList.appendChild(li);
-  }
-  els.chooserOverlay.classList.remove('hidden');
 }
 
 function normalizeHex(value) {
@@ -704,25 +423,19 @@ async function handleSearch(event) {
       dateStr,
       hex: hexDirect,
       registration: route && route.aircraft ? route.aircraft.registration : null,
-      depIcao: toIcao(els.dep.value) || (route && route.origin && route.origin.icao_code) || '',
-      arrIcao: toIcao(els.arr.value) || (route && route.destination && route.destination.icao_code) || '',
+      depIcao: (route && route.origin && route.origin.icao_code) || '',
+      arrIcao: (route && route.destination && route.destination.icao_code) || '',
       originLat: route && route.origin ? route.origin.latitude : null,
       originLon: route && route.origin ? route.origin.longitude : null,
       destLat: route && route.destination ? route.destination.latitude : null,
       destLon: route && route.destination ? route.destination.longitude : null,
     };
     const regInput = els.reg.value.trim();
-    const manualHex = normalizeHex(els.hex.value);
     const liveCandidates = [norm];
     if (route && route.callsignIcao) liveCandidates.push(normalizeCallsign(route.callsignIcao));
 
     if (meta.hex) {
       setStatus('Avion identifié via le numéro de vol.', 'info');
-    }
-    if (!meta.hex && manualHex.length === 6) {
-      meta.hex = manualHex;
-      if (regInput) cacheRegHex(regInput, manualHex);
-      setStatus('Avion identifié via le code hex saisi.', 'info');
     }
     if (!meta.hex && regInput) {
       setStatus('Recherche de l\'avion par immatriculation…', 'info');
@@ -752,7 +465,7 @@ async function handleSearch(event) {
       }
     }
     if (!meta.hex) {
-      if (regInput || manualHex) {
+      if (regInput) {
         setStatus('Avion introuvable : immatriculation ou code hex non reconnu, et aucun avion en vol avec ce numéro. Vérifiez le code hex sur Flightradar24 (page data de l\'avion, « ICAO 24-bit address ») et réessayez.', 'error');
       } else {
         setStatus('adsbdb ne connaît pas l\'avion de ce numéro de vol. Ajoutez son immatriculation (ex. F-HTUX) ou son code hex (Options avancées) et relancez.', 'error');
@@ -947,59 +660,10 @@ async function importJson(file) {
   }
 }
 
-function openSettings() {
-  let creds = null;
-  try { creds = JSON.parse(localStorage.getItem('opensky_credentials') || 'null'); } catch { /* ignore */ }
-  els.settingsRelay.value = localStorage.getItem('opensky_relay_url') || '';
-  els.settingsClientId.value = creds && creds.clientId ? creds.clientId : '';
-  els.settingsClientSecret.value = '';
-  els.settingsOverlay.classList.remove('hidden');
-}
-
-function initDatalist() {
-  for (const a of AIRPORTS) {
-    const opt = document.createElement('option');
-    opt.value = a.icao;
-    opt.label = a.name + (a.iata ? ' (' + a.iata + ')' : '');
-    els.airportsDatalist.appendChild(opt);
-  }
-}
-
 function init() {
   els.date.value = new Date().toISOString().slice(0, 10);
-  initDatalist();
   initMap();
   els.form.addEventListener('submit', handleSearch);
-  els.chooserCancel.addEventListener('click', () => els.chooserOverlay.classList.add('hidden'));
-  els.btnSettings.addEventListener('click', openSettings);
-  els.settingsCancel.addEventListener('click', () => els.settingsOverlay.classList.add('hidden'));
-  els.settingsSave.addEventListener('click', () => {
-    const relayUrl = els.settingsRelay.value.trim().replace(/\/+$/, '');
-    if (relayUrl.startsWith('https://')) {
-      localStorage.setItem('opensky_relay_url', relayUrl);
-    } else {
-      localStorage.removeItem('opensky_relay_url');
-    }
-    const clientId = els.settingsClientId.value.trim();
-    const clientSecret = els.settingsClientSecret.value.trim();
-    if (clientId && clientSecret) {
-      localStorage.setItem('opensky_credentials', JSON.stringify({ clientId, clientSecret }));
-      setStatus('Réglages enregistrés dans ce navigateur.', 'success');
-    } else {
-      localStorage.removeItem('opensky_credentials');
-      setStatus(relayUrl ? 'Relais enregistré, mode anonyme OpenSky.' : 'Aucun réglage : mode anonyme OpenSky.', 'info');
-    }
-    els.settingsOverlay.classList.add('hidden');
-  });
-  els.settingsClear.addEventListener('click', () => {
-    localStorage.removeItem('opensky_relay_url');
-    localStorage.removeItem('opensky_credentials');
-    localStorage.removeItem('opensky_token');
-    els.settingsRelay.value = '';
-    els.settingsClientId.value = '';
-    els.settingsClientSecret.value = '';
-    setStatus('Réglages effacés : mode anonyme OpenSky.', 'info');
-  });
   els.btnExport.addEventListener('click', exportJson);
   els.importFile.addEventListener('change', (e) => {
     if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);

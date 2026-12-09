@@ -11,7 +11,6 @@
   <header>
     <h1>✈️ Carnet de vol — Traces GPS</h1>
     <div class="header-actions">
-      <button id="btn-settings" type="button">Réglages</button>
       <button id="btn-export" type="button">Exporter</button>
       <label class="button-like" for="import-file">Importer</label>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
@@ -25,22 +24,12 @@
         <input id="callsign" placeholder="AF1234 ou AFR1234" required>
         <label for="date">Date du vol</label>
         <input type="date" id="date" required>
-        <label for="reg">Immatriculation de l'avion (optionnel mais recommandé)</label>
-        <input id="reg" placeholder="F-HTUX — visible sur Flightradar24 ou votre carnet">
-        <details id="airports-details">
-          <summary>Options avancées</summary>
-          <label for="hex">Code hex de l'avion (si l'immatriculation échoue)</label>
-          <input id="hex" placeholder="ex. 39c412 — Flightradar24, page data de l'avion">
-          <label for="dep">Départ (ICAO ou IATA)</label>
-          <input id="dep" list="airports" placeholder="LFPG ou CDG">
-          <label for="arr">Arrivée (ICAO ou IATA)</label>
-          <input id="arr" list="airports" placeholder="LFPO ou ORY">
-        </details>
+        <label for="reg">Immatriculation de l'avion (facultatif — l'app la mémorise)</label>
+        <input id="reg" placeholder="F-HTUX">
         <button type="submit" id="btn-search">Télécharger la trace</button>
       </form>
 
       <div id="status" role="status"></div>
-      <datalist id="airports"></datalist>
 
       <section class="flights">
         <div class="list-head">
@@ -55,8 +44,8 @@
         <summary>Aide</summary>
         <ul>
           <li>Le numéro de vol peut s'écrire en format IATA (<code>AF1234</code>) ou ICAO (<code>AFR1234</code>).</li>
-          <li>La trace provient d'adsb.lol (gratuit, sans compte) : récupérez chaque vol le soir même ou le lendemain, la réserve de traces est courte.</li>
-          <li>Si l'avion a effectué plusieurs vols ce jour-là, l'app vous propose la liste : choisissez le vôtre.</li>
+          <li>Recherchez chaque vol <strong>le jour même, idéalement juste après l'atterrissage</strong> : c'est là que l'avion est encore visible des réseaux ADS-B, et le formulaire suffit (n° + date).</li>
+          <li>Si l'avion n'est plus visible, ajoutez simplement son immatriculation : l'app la mémorise pour les prochaines fois.</li>
           <li>Vos données restent dans ce navigateur. Utilisez Exporter/Importer pour les sauvegarder ou les transférer.</li>
           <li>Sur la carte : molette pour zoomer, clic-glisser pour déplacer.</li>
         </ul>
@@ -72,25 +61,6 @@
       <p id="chooser-note"></p>
       <ul id="chooser-list"></ul>
       <button type="button" id="chooser-cancel">Annuler</button>
-    </div>
-  </div>
-
-  <div id="settings-overlay" class="overlay hidden">
-    <div class="modal">
-      <h2>Réglages OpenSky (optionnel)</h2>
-      <p>Des identifiants OpenSky augmentent vos quotas de recherche. Ils sont stockés uniquement dans ce navigateur.</p>
-      <label for="osky-relay">Relais personnel (optionnel, recommandé)</label>
-      <input id="osky-relay" placeholder="https://carnet-de-vol.votre-compte.workers.dev">
-      <p>Si OpenSky est bloqué (« injoignable »), déployez votre relais gratuit Cloudflare (voir README, ~10 min) et collez son adresse ici.</p>
-      <label for="osky-client-id">Client ID</label>
-      <input id="osky-client-id" placeholder="ex. carnet-de-vol-app">
-      <label for="osky-client-secret">Client Secret</label>
-      <input id="osky-client-secret" type="password" placeholder="votre secret OpenSky">
-      <div class="modal-actions">
-        <button type="button" id="settings-save">Enregistrer</button>
-        <button type="button" id="settings-clear">Effacer</button>
-        <button type="button" id="settings-cancel">Fermer</button>
-      </div>
     </div>
   </div>
 
