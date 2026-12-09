@@ -1,6 +1,7 @@
 'use strict';
 
 const ADSBDB_URL = 'https://api.adsbdb.com/v0/callsign/';
+const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
 const OPENSKY_URL = 'https://opensky-network.org/api';
 const OPENSKY_TOKEN_URL =
   'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
@@ -482,63 +483,162 @@ function openChooser(candidates, meta, manualMode) {
   els.chooserOverlay.classList.remove('hidden');
 }
 
+async function fetchAdsbLolTrace(hex) {
+  const url = ADSBLOL_TRACE_URL + encodeURIComponent(String(hex).toLowerCase().replace(/[^0-9a-f]/g, ''));
+  let res;
+  try {
+    res = await fetchWithTimeout(url, {});
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function parseAdsbLolPoints(data) {
+  if (!data || !Array.isArray(data.trace) || !Number.isFinite(data.timestamp)) return [];
+  const base = data.timestamp;
+  const points = [];
+  for (const e of data.trace) {
+    if (!Array.isArray(e) || !Number.isFinite(e[1]) || !Number.isFinite(e[2])) continue;
+    const elapsed = Number.isFinite(e[0]) ? e[0] : 0;
+    points.push({
+      t: base + elapsed,
+      lat: e[1],
+      lon: e[2],
+      alt: typeof e[3] === 'number' ? e[3] : null,
+    });
+  }
+  points.sort((a, b) => a.t - b.t);
+  const nowSec = Date.now() / 1000;
+  if (points.length && points[points.length - 1].t > nowSec + 600) {
+    for (const p of points) p.t = 2 * base - p.t;
+    points.sort((a, b) => a.t - b.t);
+  }
+  return points;
+}
+
+function segmentLegs(points) {
+  const legs = [];
+  let current = [];
+  for (const p of points) {
+    if (current.length && p.t - current[current.length - 1].t > 15 * 60) {
+      legs.push(current);
+      current = [];
+    }
+    current.push(p);
+  }
+  if (current.length) legs.push(current);
+  return legs
+    .map((pts) => ({ start: pts[0].t, end: pts[pts.length - 1].t, points: pts }))
+    .filter((leg) => leg.end - leg.start >= 10 * 60 && leg.points.length >= 20)
+    .sort((a, b) => a.start - b.start);
+}
+
+function utcDayStart(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 1000);
+}
+
+async function saveLegAsFlight(leg, meta) {
+  const record = {
+    id: meta.norm + '-' + meta.dateStr + '-' + meta.hex + '-' + Math.round(leg.start),
+    callsign: meta.callsignInput,
+    callsignIcao: meta.norm,
+    date: meta.dateStr,
+    icao24: meta.hex,
+    registration: meta.registration,
+    origin: { icao: meta.depIcao, iata: toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon },
+    destination: { icao: meta.arrIcao, iata: toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon },
+    firstSeen: Math.round(leg.start),
+    lastSeen: Math.round(leg.end),
+    path: leg.points.map((p) => [Math.round(p.t), p.lat, p.lon, p.alt, 0, false]),
+    source: 'adsb.lol',
+    fetchedAt: new Date().toISOString(),
+  };
+  try {
+    await dbPutMany([record]);
+  } catch (err) {
+    setStatus('Impossible d\'enregistrer le vol localement : ' + err, 'error');
+    return;
+  }
+  visibleIds.add(record.id);
+  saveVisible();
+  await reloadFlights();
+  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + record.path.length + ' points GPS).', 'success');
+}
+
+function openLegChooser(legs, meta, fallbackNote) {
+  els.chooserTitle.textContent = 'Plusieurs vols possibles';
+  els.chooserNote.textContent = fallbackNote
+    ? 'Aucun vol le ' + meta.dateStr + ' dans la trace. Voici les vols récents disponibles pour cet avion — ne choisissez que le vôtre.'
+    : 'Plusieurs vols trouvés pour cet avion. Choisissez celui de votre carnet.';
+  els.chooserList.innerHTML = '';
+  for (const leg of legs) {
+    const li = document.createElement('li');
+    li.textContent = formatTime(leg.start) + ' → ' + formatTime(leg.end) +
+      ' · ' + leg.points.length + ' points GPS';
+    li.addEventListener('click', () => {
+      els.chooserOverlay.classList.add('hidden');
+      saveLegAsFlight(leg, meta);
+    });
+    els.chooserList.appendChild(li);
+  }
+  els.chooserOverlay.classList.remove('hidden');
+}
+
 async function handleSearch(event) {
   event.preventDefault();
   const callsignInput = els.callsign.value.trim();
   const dateStr = els.date.value;
   if (!callsignInput || !dateStr) return;
-
   const norm = normalizeCallsign(callsignInput);
-  const win = computeWindow(dateStr);
   els.btnSearch.disabled = true;
-  setStatus('Recherche du vol ' + callsignInput.toUpperCase() + ' du ' + dateStr + '…', 'info');
-
   try {
-    let route = null;
-    let depIcao = toIcao(els.dep.value);
-    let arrIcao = toIcao(els.arr.value);
-    if (!depIcao || !arrIcao) {
-      setStatus('Consultation de la base des numéros de vol…', 'info');
-      route = await lookupRoute(norm);
-      if (route) {
-        if (!depIcao && route.origin && route.origin.icao_code) depIcao = route.origin.icao_code;
-        if (!arrIcao && route.destination && route.destination.icao_code) arrIcao = route.destination.icao_code;
-      }
-    }
-    if (!depIcao || !arrIcao) {
-      setStatus('Impossible de déterminer les aéroports de ce vol. Ouvrez « Aéroports » et indiquez les codes départ et arrivée (ex. LFPG, CDG).', 'error');
-      return;
-    }
-
-    const { candidates, errors } = await searchCandidates(depIcao, arrIcao, win);
-    if (candidates.length === 0 && errors.length) {
-      throw new Error(errors[0] + (errors.length > 1 ? ' (+' + (errors.length - 1) + ' autre erreur)' : ''));
-    }
-    const wanted = [norm];
-    if (route && route.callsignIcao) wanted.push(normalizeCallsign(route.callsignIcao));
-    const exact = candidates.filter((c) => wanted.includes(normalizeCallsign(c.callsign || '')));
-
+    setStatus('Consultation de la base des numéros de vol (adsbdb)…', 'info');
+    const route = await lookupRoute(norm);
+    const hex = route && route.aircraft && route.aircraft.mode_s
+      ? String(route.aircraft.mode_s).toLowerCase().replace(/[^0-9a-f]/g, '')
+      : '';
     const meta = {
       callsignInput: callsignInput.toUpperCase(),
+      norm,
       dateStr,
-      depIcao,
-      arrIcao,
+      hex,
+      registration: route && route.aircraft ? route.aircraft.registration : null,
+      depIcao: toIcao(els.dep.value) || (route && route.origin && route.origin.icao_code) || '',
+      arrIcao: toIcao(els.arr.value) || (route && route.destination && route.destination.icao_code) || '',
       originLat: route && route.origin ? route.origin.latitude : null,
       originLon: route && route.origin ? route.origin.longitude : null,
       destLat: route && route.destination ? route.destination.latitude : null,
       destLon: route && route.destination ? route.destination.longitude : null,
-      aircraft: route ? route.aircraft : null,
     };
-
-    if (exact.length === 1) {
-      await confirmAndSave(exact[0], meta);
-    } else if (exact.length > 1) {
-      openChooser(exact, meta, false);
-    } else if (candidates.length > 0) {
-      openChooser(candidates, meta, true);
+    if (!hex) {
+      setStatus('Numéro de vol inconnu d\'adsbdb. Vérifiez le numéro (ex. AF1234 ou AFR1234). Pour les vols sans callsign connu, l\'import de fichier GPS arrivera plus tard.', 'error');
+      return;
+    }
+    setStatus('Avion identifié (' + hex.toUpperCase() + (meta.registration ? ', ' + meta.registration : '') + '). Téléchargement de la trace (adsb.lol)…', 'info');
+    const data = await fetchAdsbLolTrace(hex);
+    const points = parseAdsbLolPoints(data);
+    if (!points.length) {
+      setStatus('Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol.', 'error');
+      return;
+    }
+    const legs = segmentLegs(points);
+    const dayStart = utcDayStart(dateStr);
+    const dayLegs = legs.filter((leg) => leg.start >= dayStart && leg.start < dayStart + 86400);
+    if (dayLegs.length === 1) {
+      await saveLegAsFlight(dayLegs[0], meta);
+    } else if (dayLegs.length > 1) {
+      openLegChooser(dayLegs, meta, false);
+    } else if (legs.length) {
+      openLegChooser(legs, meta, true);
     } else {
-      setStatus('Aucun vol trouvé sur ' + depIcao + ' → ' + arrIcao + ' autour du ' + dateStr +
-        '. Vérifiez la date et les aéroports ; si cela se répète, ajoutez vos identifiants OpenSky dans Réglages (le mode anonyme est très limité).', 'error');
+      setStatus('Trace disponible mais trop courte pour identifier un vol complet. Réessayez après l\'atterrissage.', 'error');
     }
   } catch (err) {
     setStatus(err.message || 'Erreur inattendue pendant la recherche.', 'error');

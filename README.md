@@ -30,18 +30,17 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 ## Fonctionnement
 
 1. **Numéro de vol** (format IATA `AF1234` ou ICAO `AFR1234`) + **date**.
-2. La base gratuite [adsbdb](https://www.adsbdb.com/) donne les aéroports départ/arrivée et l'avion. Sinon, renseignez les aéroports manuellement dans « Aéroports ».
-3. [OpenSky Network](https://opensky-network.org/) retrouve le vol dans une fenêtre de ±6 h autour de la date, puis fournit la trace GPS détaillée.
+2. La base gratuite [adsbdb](https://www.adsbdb.com/) identifie l'avion (code hexadécimal Mode S, immatriculation, aéroports).
+3. [adsb.lol](https://www.adsb.lol/) fournit la **trace GPS** récente de cet avion — gratuitement, sans compte et sans blocage navigateur. L'app découpe la trace en vols : un seul vol ce jour-là → enregistré directement ; plusieurs → vous choisissez le vôtre.
 4. La trace est enregistrée dans **IndexedDB** (données locales au navigateur) et dessinée avec [Leaflet](https://leafletjs.com/). La case **Carte de chaleur** superpose tous les vols visibles.
 5. **Exporter / Importer** (JSON) pour sauvegarder ou transférer votre carnet entre appareils.
 
 ## Limites connues
 
-- **Blocage CORS** : l'API OpenSky n'autorise pas les navigateurs à la consulter directement. L'app essaie d'abord des relais publics gratuits, mais ils sont parfois indisponibles. Pour un fonctionnement fiable, déployez votre **relais personnel Cloudflare** (gratuit, ~10 minutes, voir ci-dessous).
-- **Historique** : OpenSky ne fournit les traces détaillées que pour les vols **récents (environ 30 derniers jours)**. Enregistrez chaque vol peu de temps après l'avoir effectué.
-- **Quotas** : en mode anonyme, OpenSky limite les requêtes (~400 crédits/jour). Dans **Réglages**, vous pouvez coller des identifiants OAuth2 OpenSky (*Client ID* / *Client Secret*, créables depuis votre compte opensky-network.org) pour augmenter la limite. Ils restent stockés dans votre navigateur uniquement.
-- **Recherche** : la recherche par numéro de vol suppose un vol commercial avec callsign ADS-B ; les vols sans transpondeur (ULM, planeurs) ne sont pas couverts — un import de fichiers GPX/KML pourrait être ajouté plus tard.
-- **Confidentialité** : l'app ne comporte pas de serveur ; rien n'est envoyé nulle part sauf aux API publiques adsbdb et OpenSky (via relais si besoin). Votre carnet reste dans votre navigateur.
+- **Réservation courte des traces** : adsb.lol ne conserve les traces que pour les vols **très récents**. Récupérez chaque vol **le soir même ou le lendemain** ; les vols anciens ne sont plus disponibles.
+- **Vols avec callsign ADS-B** : la recherche suppose un vol commercial ; les vols sans transpondeur (ULM, planeurs) ne sont pas couverts — un import de fichiers GPX/KML pourrait être ajouté plus tard.
+- **OpenSky (optionnel, inactif)** : le code d'interrogation d'OpenSky reste présent dans `app.js` (traces sur 30 jours) mais son serveur d'authentification bloque les navigateurs et les hébergeurs cloud ; il n'est pas utilisé pour l'instant.
+- **Confidentialité** : l'app ne comporte pas de backend ; rien n'est envoyé nulle part sauf aux API publiques adsbdb et adsb.lol. Votre carnet reste dans votre navigateur.
 
 ## Déployer son relais Cloudflare (recommandé, gratuit)
 
