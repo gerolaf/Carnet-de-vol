@@ -1,6 +1,7 @@
 'use strict';
 
 const ADSBDB_URL = 'https://api.adsbdb.com/v0/callsign/';
+const ADSBDB_REGISTRATION_URL = 'https://api.adsbdb.com/v0/registration/';
 const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
 const OPENSKY_URL = 'https://opensky-network.org/api';
 const OPENSKY_TOKEN_URL =
@@ -112,6 +113,7 @@ const els = {
   form: document.getElementById('search-form'),
   callsign: document.getElementById('callsign'),
   date: document.getElementById('date'),
+  reg: document.getElementById('reg'),
   dep: document.getElementById('dep'),
   arr: document.getElementById('arr'),
   status: document.getElementById('status'),
@@ -483,6 +485,51 @@ function openChooser(candidates, meta, manualMode) {
   els.chooserOverlay.classList.remove('hidden');
 }
 
+function normalizeHex(value) {
+  return String(value || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+}
+
+async function lookupHexByRegistration(reg) {
+  const candidates = [reg.trim().toUpperCase(), reg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')]
+    .filter((v, i, arr) => v && arr.indexOf(v) === i);
+  for (const candidate of candidates) {
+    try {
+      const res = await fetchWithTimeout(ADSBDB_REGISTRATION_URL + encodeURIComponent(candidate), {});
+      if (!res.ok) continue;
+      const data = await res.json();
+      const r = data && data.response;
+      const hex = r ? normalizeHex(r.mode_s) : '';
+      if (hex && hex.length === 6) {
+        return { hex, registration: r.registration || candidate };
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+async function lookupHexByLiveCallsign(callsigns) {
+  for (const cs of callsigns) {
+    for (const base of ['https://api.adsb.lol/v2/callsign/', 'https://api.airplanes.live/v2/callsign/']) {
+      try {
+        const res = await fetchWithTimeout(base + encodeURIComponent(cs), {});
+        if (!res.ok) continue;
+        const data = await res.json();
+        const ac = Array.isArray(data && data.ac) ? data.ac : [];
+        const withHex = ac.filter((a) => a && normalizeHex(a.hex).length === 6);
+        if (withHex.length) {
+          const a = withHex[0];
+          return { hex: normalizeHex(a.hex), registration: a.r || null };
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+
 async function fetchAdsbLolTrace(hex) {
   const url = ADSBLOL_TRACE_URL + encodeURIComponent(String(hex).toLowerCase().replace(/[^0-9a-f]/g, ''));
   let res;
@@ -601,14 +648,14 @@ async function handleSearch(event) {
   try {
     setStatus('Consultation de la base des numéros de vol (adsbdb)…', 'info');
     const route = await lookupRoute(norm);
-    const hex = route && route.aircraft && route.aircraft.mode_s
-      ? String(route.aircraft.mode_s).toLowerCase().replace(/[^0-9a-f]/g, '')
+    const hexDirect = route && route.aircraft && route.aircraft.mode_s
+      ? normalizeHex(route.aircraft.mode_s)
       : '';
     const meta = {
       callsignInput: callsignInput.toUpperCase(),
       norm,
       dateStr,
-      hex,
+      hex: hexDirect,
       registration: route && route.aircraft ? route.aircraft.registration : null,
       depIcao: toIcao(els.dep.value) || (route && route.origin && route.origin.icao_code) || '',
       arrIcao: toIcao(els.arr.value) || (route && route.destination && route.destination.icao_code) || '',
@@ -617,11 +664,40 @@ async function handleSearch(event) {
       destLat: route && route.destination ? route.destination.latitude : null,
       destLon: route && route.destination ? route.destination.longitude : null,
     };
-    if (!hex) {
-      setStatus('Numéro de vol inconnu d\'adsbdb. Vérifiez le numéro (ex. AF1234 ou AFR1234). Pour les vols sans callsign connu, l\'import de fichier GPS arrivera plus tard.', 'error');
+    const regInput = els.reg.value.trim();
+    const liveCandidates = [norm];
+    if (route && route.callsignIcao) liveCandidates.push(normalizeCallsign(route.callsignIcao));
+
+    if (meta.hex) {
+      setStatus('Avion identifié via le numéro de vol.', 'info');
+    }
+    if (!meta.hex && regInput) {
+      setStatus('Recherche de l\'avion par immatriculation…', 'info');
+      const found = await lookupHexByRegistration(regInput);
+      if (found) {
+        meta.hex = found.hex;
+        meta.registration = found.registration;
+        setStatus('Avion identifié : ' + found.registration + '.', 'info');
+      }
+    }
+    if (!meta.hex) {
+      setStatus('Recherche de l\'avion en vol (données en direct)…', 'info');
+      const found = await lookupHexByLiveCallsign(liveCandidates);
+      if (found) {
+        meta.hex = found.hex;
+        if (found.registration) meta.registration = found.registration;
+        setStatus('Avion identifié en direct : ' + (found.registration || meta.hex.toUpperCase()) + '.', 'info');
+      }
+    }
+    if (!meta.hex) {
+      if (regInput) {
+        setStatus('Immatriculation « ' + regInput.toUpperCase() + ' » inconnue d\'adsbdb et aucun avion en vol avec ce numéro. Vérifiez l\'immatriculation (ex. F-HTUX, visible sur Flightradar24).', 'error');
+      } else {
+        setStatus('adsbdb ne connaît pas l\'avion de ce numéro de vol. Ajoutez son immatriculation dans le champ prévu (ex. F-HTUX, visible sur Flightradar24 ou votre carnet) et relancez.', 'error');
+      }
       return;
     }
-    setStatus('Avion identifié (' + hex.toUpperCase() + (meta.registration ? ', ' + meta.registration : '') + '). Téléchargement de la trace (adsb.lol)…', 'info');
+    setStatus('Avion ' + meta.hex.toUpperCase() + (meta.registration ? ' (' + meta.registration + ')' : '') + '. Téléchargement de la trace (adsb.lol)…', 'info');
     const data = await fetchAdsbLolTrace(hex);
     const points = parseAdsbLolPoints(data);
     if (!points.length) {

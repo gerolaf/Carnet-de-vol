@@ -29,8 +29,8 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 
 ## Fonctionnement
 
-1. **Numéro de vol** (format IATA `AF1234` ou ICAO `AFR1234`) + **date**.
-2. La base gratuite [adsbdb](https://www.adsbdb.com/) identifie l'avion (code hexadécimal Mode S, immatriculation, aéroports).
+1. **Numéro de vol** (format IATA `AF1234` ou ICAO `AFR1234`) + **date** (+ si possible l'**immatriculation** de l'avion).
+2. [adsbdb](https://www.adsbdb.com/) identifie la route, et l'avion via l'immatriculation ; sinon recherche en direct (vols encore récents) sur adsb.lol / airplanes.live.
 3. [adsb.lol](https://www.adsb.lol/) fournit la **trace GPS** récente de cet avion — gratuitement, sans compte et sans blocage navigateur. L'app découpe la trace en vols : un seul vol ce jour-là → enregistré directement ; plusieurs → vous choisissez le vôtre.
 4. La trace est enregistrée dans **IndexedDB** (données locales au navigateur) et dessinée avec [Leaflet](https://leafletjs.com/). La case **Carte de chaleur** superpose tous les vols visibles.
 5. **Exporter / Importer** (JSON) pour sauvegarder ou transférer votre carnet entre appareils.
@@ -38,9 +38,10 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 ## Limites connues
 
 - **Réservation courte des traces** : adsb.lol ne conserve les traces que pour les vols **très récents**. Récupérez chaque vol **le soir même ou le lendemain** ; les vols anciens ne sont plus disponibles.
+- **Immatriculation recommandée** : adsbdb ne lie pas toujours le numéro de vol à l'avion ; sans immatriculation, l'app ne peut identifier l'avion que s'il est encore visible dans les données en direct.
 - **Vols avec callsign ADS-B** : la recherche suppose un vol commercial ; les vols sans transpondeur (ULM, planeurs) ne sont pas couverts — un import de fichiers GPX/KML pourrait être ajouté plus tard.
 - **OpenSky (optionnel, inactif)** : le code d'interrogation d'OpenSky reste présent dans `app.js` (traces sur 30 jours) mais son serveur d'authentification bloque les navigateurs et les hébergeurs cloud ; il n'est pas utilisé pour l'instant.
-- **Confidentialité** : l'app ne comporte pas de backend ; rien n'est envoyé nulle part sauf aux API publiques adsbdb et adsb.lol. Votre carnet reste dans votre navigateur.
+- **Confidentialité** : l'app ne comporte pas de backend ; rien n'est envoyé nulle part sauf aux API publiques adsbdb, adsb.lol et airplanes.live. Votre carnet reste dans votre navigateur.
 
 ## Déployer son relais Cloudflare (recommandé, gratuit)
 
