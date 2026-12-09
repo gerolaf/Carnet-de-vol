@@ -126,6 +126,7 @@ const els = {
   chooserList: document.getElementById('chooser-list'),
   chooserCancel: document.getElementById('chooser-cancel'),
   settingsOverlay: document.getElementById('settings-overlay'),
+  settingsRelay: document.getElementById('osky-relay'),
   settingsClientId: document.getElementById('osky-client-id'),
   settingsClientSecret: document.getElementById('osky-client-secret'),
   settingsSave: document.getElementById('settings-save'),
@@ -227,8 +228,8 @@ function loadVisible() {
 }
 
 const CORS_RELAYS = [
-  (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
   (url) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
+  (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
   (url) => 'https://corsproxy.io/?url=' + encodeURIComponent(url),
 ];
 
@@ -238,6 +239,11 @@ function fetchWithTimeout(url, options, ms = 25000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   return fetch(url, { ...options, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+function getRelayBase() {
+  const raw = (localStorage.getItem('opensky_relay_url') || '').trim().replace(/\/+$/, '');
+  return raw.startsWith('https://') ? raw : '';
 }
 
 async function getOpenSkyHeaders() {
@@ -254,11 +260,14 @@ async function getOpenSkyHeaders() {
     client_id: creds.clientId,
     client_secret: creds.clientSecret,
   });
+  const tokenUrl = getRelayBase()
+    ? getRelayBase() + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL)
+    : OPENSKY_TOKEN_URL;
   let res;
   try {
-    res = await fetch(OPENSKY_TOKEN_URL, { method: 'POST', body });
+    res = await fetch(tokenUrl, { method: 'POST', body });
   } catch (err) {
-    throw new Error('Impossible de joindre le serveur d\'authentification OpenSky (blocage navigateur) : ' + err.message);
+    throw new Error('Impossible de joindre le serveur d\'authentification OpenSky (blocage navigateur). Configurez un relais personnel dans Réglages.');
   }
   if (!res.ok) {
     throw new Error('Authentification OpenSky impossible : vérifiez vos identifiants dans Réglages.');
@@ -272,40 +281,42 @@ async function getOpenSkyHeaders() {
   return { Authorization: 'Bearer ' + token.token };
 }
 
+function describeOpenSkyStatus(status) {
+  if (status === 429) return 'Quota OpenSky atteint. Réessayez plus tard, ou créez un compte gratuit sur opensky-network.org et ajoutez vos identifiants dans Réglages.';
+  if (status === 401 || status === 403) return 'OpenSky refuse la requête (authentification). Créez un compte et ajoutez vos identifiants dans Réglages.';
+  return 'Erreur renvoyée par OpenSky (code ' + status + ').';
+}
+
 async function jsonFetch(url) {
   const headers = await getOpenSkyHeaders();
   const hasCreds = Object.prototype.hasOwnProperty.call(headers, 'Authorization');
-
-  let res;
-  try {
-    res = await fetchWithTimeout(url, { headers });
-  } catch (err) {
-    if (hasCreds) {
-      throw new Error('Impossible de joindre OpenSky depuis le navigateur (blocage CORS probable malgré vos identifiants). Le vol ' +
-        'ne peut pas être récupéré directement : configurez un relais dédié (voir README).');
+  const relayBase = getRelayBase();
+  const attempts = [];
+  if (relayBase) {
+    attempts.push({ url: relayBase + '?target=' + encodeURIComponent(url), label: 'relais personnel' });
+  } else {
+    attempts.push({ url: url, label: 'direct' });
+    if (!hasCreds) {
+      for (const mk of CORS_RELAYS) attempts.push({ url: mk(url), label: 'relais public' });
     }
-    for (const relay of CORS_RELAYS) {
-      try {
-        const rres = await fetchWithTimeout(relay(url), {});
-        if (rres.ok) {
-          relayUsed = true;
-          return rres.json();
-        }
-      } catch (err2) {
-        // on essaie le relais suivant
+  }
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      const res = await fetchWithTimeout(attempt.url, { headers });
+      if (res.ok) {
+        relayUsed = attempt.label !== 'direct';
+        return res.json();
       }
+      if (res.status === 404) return null;
+      lastError = new Error(describeOpenSkyStatus(res.status));
+    } catch (err) {
+      lastError = new Error('Impossible de joindre OpenSky (' + attempt.label + ') : ' +
+        (err && err.message ? err.message : 'réseau'));
     }
-    throw new Error('OpenSky est injoignable, directement et via les relais publics. Vérifiez votre connexion internet et réessayez.');
   }
-  if (res.status === 429) {
-    throw new Error('Quota OpenSky atteint. Réessayez plus tard, ou ajoutez vos identifiants OpenSky dans Réglages.');
-  }
-  if (res.status === 401 || res.status === 403) {
-    throw new Error('OpenSky refuse la requête (authentification). Ajoutez vos identifiants dans Réglages ou réessayez plus tard.');
-  }
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Erreur OpenSky ' + res.status);
-  return res.json();
+  if (lastError) throw lastError;
+  throw new Error('OpenSky est injoignable.');
 }
 
 async function lookupRoute(callsign) {
@@ -664,6 +675,7 @@ async function importJson(file) {
 function openSettings() {
   let creds = null;
   try { creds = JSON.parse(localStorage.getItem('opensky_credentials') || 'null'); } catch { /* ignore */ }
+  els.settingsRelay.value = localStorage.getItem('opensky_relay_url') || '';
   els.settingsClientId.value = creds && creds.clientId ? creds.clientId : '';
   els.settingsClientSecret.value = '';
   els.settingsOverlay.classList.remove('hidden');
@@ -687,23 +699,31 @@ function init() {
   els.btnSettings.addEventListener('click', openSettings);
   els.settingsCancel.addEventListener('click', () => els.settingsOverlay.classList.add('hidden'));
   els.settingsSave.addEventListener('click', () => {
+    const relayUrl = els.settingsRelay.value.trim().replace(/\/+$/, '');
+    if (relayUrl.startsWith('https://')) {
+      localStorage.setItem('opensky_relay_url', relayUrl);
+    } else {
+      localStorage.removeItem('opensky_relay_url');
+    }
     const clientId = els.settingsClientId.value.trim();
     const clientSecret = els.settingsClientSecret.value.trim();
     if (clientId && clientSecret) {
       localStorage.setItem('opensky_credentials', JSON.stringify({ clientId, clientSecret }));
-      setStatus('Identifiants OpenSky enregistrés dans ce navigateur.', 'success');
+      setStatus('Réglages enregistrés dans ce navigateur.', 'success');
     } else {
       localStorage.removeItem('opensky_credentials');
-      setStatus('Aucun identifiant : mode anonyme OpenSky.', 'info');
+      setStatus(relayUrl ? 'Relais enregistré, mode anonyme OpenSky.' : 'Aucun réglage : mode anonyme OpenSky.', 'info');
     }
     els.settingsOverlay.classList.add('hidden');
   });
   els.settingsClear.addEventListener('click', () => {
+    localStorage.removeItem('opensky_relay_url');
     localStorage.removeItem('opensky_credentials');
     localStorage.removeItem('opensky_token');
+    els.settingsRelay.value = '';
     els.settingsClientId.value = '';
     els.settingsClientSecret.value = '';
-    setStatus('Identifiants OpenSky effacés.', 'info');
+    setStatus('Réglages effacés : mode anonyme OpenSky.', 'info');
   });
   els.btnExport.addEventListener('click', exportJson);
   els.importFile.addEventListener('change', (e) => {

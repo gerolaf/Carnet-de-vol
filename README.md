@@ -27,13 +27,26 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 
 ## Limites connues
 
+- **Blocage CORS** : l'API OpenSky n'autorise pas les navigateurs à la consulter directement. L'app essaie d'abord des relais publics gratuits, mais ils sont parfois indisponibles. Pour un fonctionnement fiable, déployez votre **relais personnel Cloudflare** (gratuit, ~10 minutes, voir ci-dessous).
 - **Historique** : OpenSky ne fournit les traces détaillées que pour les vols **récents (environ 30 derniers jours)**. Enregistrez chaque vol peu de temps après l'avoir effectué.
 - **Quotas** : en mode anonyme, OpenSky limite les requêtes (~400 crédits/jour). Dans **Réglages**, vous pouvez coller des identifiants OAuth2 OpenSky (*Client ID* / *Client Secret*, créables depuis votre compte opensky-network.org) pour augmenter la limite. Ils restent stockés dans votre navigateur uniquement.
 - **Recherche** : la recherche par numéro de vol suppose un vol commercial avec callsign ADS-B ; les vols sans transpondeur (ULM, planeurs) ne sont pas couverts — un import de fichiers GPX/KML pourrait être ajouté plus tard.
-- **Confidentialité** : l'app ne comporte pas de serveur ; rien n'est envoyé nulle part sauf aux API publiques adsbdb et OpenSky. Votre carnet reste dans votre navigateur.
+- **Confidentialité** : l'app ne comporte pas de serveur ; rien n'est envoyé nulle part sauf aux API publiques adsbdb et OpenSky (via relais si besoin). Votre carnet reste dans votre navigateur.
+
+## Déployer son relais Cloudflare (recommandé, gratuit)
+
+1. Créez un compte gratuit sur [dash.cloudflare.com](https://dash.cloudflare.com/) (e-mail + mot de passe, sans carte bancaire).
+2. Dans le menu de gauche : **Workers & Pages** → **Create** → **Create Worker**.
+3. Nommez-le `carnet-de-vol` puis **Deploy**, et ouvrez **Edit code**.
+4. Supprimez tout le code proposé, collez le contenu du fichier [`worker.js`](worker.js) de ce dépôt, puis **Deploy**.
+5. Revenez à l'écran du Worker et copiez son adresse, de la forme `https://carnet-de-vol.<votre-sous-domaine>.workers.dev`.
+6. Dans l'app : **Réglages** → collez cette adresse dans **Relais personnel** → **Enregistrer**.
+
+Le relais ne transmet que des requêtes vers `opensky-network.org` et `auth.opensky-network.org` ; aucune donnée de votre carnet ne le traverse.
 
 ## Structure
 
 - `index.html` — page unique (interface, modales)
 - `style.css` — styles
 - `app.js` — logique : recherche, OpenSky/adsbdb, IndexedDB, carte Leaflet + heatmap
+- `worker.js` — relais Cloudflare optionnel pour contourner le blocage CORS d'OpenSky
