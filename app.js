@@ -260,28 +260,47 @@ async function getOpenSkyHeaders() {
     client_id: creds.clientId,
     client_secret: creds.clientSecret,
   });
-  const tokenUrl = getRelayBase()
-    ? getRelayBase() + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL)
-    : '/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL);
-  let res;
-  try {
-    res = await fetch(tokenUrl, { method: 'POST', body });
-  } catch (err) {
-    throw new Error('Impossible de joindre le serveur d\'authentification OpenSky (blocage navigateur). Configurez un relais personnel dans Réglages.');
-  }
-  if (!res.ok) {
-    if (res.status === 400 || res.status === 401) {
-      throw new Error('Identifiants OpenSky refusés (code ' + res.status + ') : recopiez le Client ID et le Client Secret sans les guillemets ni espaces, chacun dans son champ.');
+  const relayBase = getRelayBase();
+  const tokenUrls = [];
+  if (relayBase) tokenUrls.push(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
+  tokenUrls.push(OPENSKY_TOKEN_URL);
+  tokenUrls.push('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
+  const problems = [];
+  for (const tokenUrl of tokenUrls) {
+    let res;
+    try {
+      res = await fetch(tokenUrl, { method: 'POST', body });
+    } catch (err) {
+      problems.push('direct : ' + (err && err.message ? err.message : 'réseau'));
+      continue;
     }
-    throw new Error('Le serveur d\'authentification OpenSky a renvoyé une erreur (code ' + res.status + '). Réessayez dans quelques minutes.');
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const text = await res.text();
+        try {
+          const j = JSON.parse(text);
+          detail = j.error_description || j.error || '';
+        } catch {
+          detail = text.replace(/<[^>]*>/g, ' ').trim().slice(0, 100);
+        }
+      } catch { /* ignore */ }
+      if (res.status === 400 || res.status === 401) {
+        throw new Error('Identifiants OpenSky refusés (code ' + res.status + ') : recopiez le Client ID et le Client Secret sans les guillemets ni espaces, chacun dans son champ.');
+      }
+      problems.push('code ' + res.status + (detail ? ' — ' + detail : ''));
+      continue;
+    }
+    const data = await res.json();
+    const token = {
+      token: data.access_token,
+      expiresAt: Date.now() + (data.expires_in || 1800) * 1000,
+    };
+    localStorage.setItem('opensky_token', JSON.stringify(token));
+    return { Authorization: 'Bearer ' + token.token };
   }
-  const data = await res.json();
-  const token = {
-    token: data.access_token,
-    expiresAt: Date.now() + (data.expires_in || 1800) * 1000,
-  };
-  localStorage.setItem('opensky_token', JSON.stringify(token));
-  return { Authorization: 'Bearer ' + token.token };
+  throw new Error('Authentification OpenSky impossible depuis ce navigateur et ce serveur (' +
+    problems.join(' | ') + '). Réessayez plus tard.');
 }
 
 function describeOpenSkyStatus(status) {
