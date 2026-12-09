@@ -2,7 +2,7 @@
 
 const ADSBDB_URL = 'https://api.adsbdb.com/v0/callsign/';
 const ADSBDB_REGISTRATION_URL = 'https://api.adsbdb.com/v0/registration/';
-  'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
+const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
 
 const AIRPORTS = [
   { icao: 'LFPG', iata: 'CDG', name: 'Paris-Charles-de-Gaulle' },
@@ -115,6 +115,7 @@ const els = {
   list: document.getElementById('flight-list'),
   empty: document.getElementById('empty-message'),
   count: document.getElementById('flight-count'),
+  heatToggle: document.getElementById('heat-toggle'),
   chooserOverlay: document.getElementById('chooser-overlay'),
   chooserTitle: document.getElementById('chooser-title'),
   chooserNote: document.getElementById('chooser-note'),
@@ -404,6 +405,24 @@ function openLegChooser(legs, meta, fallbackNote) {
   els.chooserOverlay.classList.remove('hidden');
 }
 
+async function lookupRoute(callsign) {
+  try {
+    const res = await fetchWithTimeout(ADSBDB_URL + encodeURIComponent(callsign), {});
+    if (!res.ok) return null;
+    const data = await res.json();
+    const r = data && data.response;
+    if (!r || !r.flightroute) return null;
+    return {
+      callsignIcao: r.callsign_icao || (r.flightroute && r.flightroute.callsign_icao) || null,
+      origin: r.flightroute.origin || null,
+      destination: r.flightroute.destination || null,
+      aircraft: r.aircraft || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function handleSearch(event) {
   event.preventDefault();
   const callsignInput = els.callsign.value.trim();
@@ -466,14 +485,14 @@ async function handleSearch(event) {
     }
     if (!meta.hex) {
       if (regInput) {
-        setStatus('Avion introuvable : immatriculation ou code hex non reconnu, et aucun avion en vol avec ce numéro. Vérifiez le code hex sur Flightradar24 (page data de l\'avion, « ICAO 24-bit address ») et réessayez.', 'error');
+        setStatus('Avion introuvable pour l\'instant : l\'avion n\'emet plus et son immatriculation n\'est pas dans la base. Reessayez juste apres l\'atterrissage de votre prochain vol : il sera identifie automatiquement.', 'error');
       } else {
-        setStatus('adsbdb ne connaît pas l\'avion de ce numéro de vol. Ajoutez son immatriculation (ex. F-HTUX) ou son code hex (Options avancées) et relancez.', 'error');
+        setStatus('Impossible d\'identifier l\'avion pour ce numéro. Ajoutez son immatriculation (elle sera mémorisée), ou réessayez juste après l\'atterrissage : l\'avion est alors identifié automatiquement.', 'error');
       }
       return;
     }
     setStatus('Avion ' + meta.hex.toUpperCase() + (meta.registration ? ' (' + meta.registration + ')' : '') + '. Téléchargement de la trace (adsb.lol)…', 'info');
-    const data = await fetchAdsbLolTrace(hex);
+    const data = await fetchAdsbLolTrace(meta.hex);
     const points = parseAdsbLolPoints(data);
     if (!points.length) {
       setStatus('Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol.', 'error');
