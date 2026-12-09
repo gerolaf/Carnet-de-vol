@@ -262,7 +262,7 @@ async function getOpenSkyHeaders() {
   });
   const tokenUrl = getRelayBase()
     ? getRelayBase() + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL)
-    : OPENSKY_TOKEN_URL;
+    : '/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL);
   let res;
   try {
     res = await fetch(tokenUrl, { method: 'POST', body });
