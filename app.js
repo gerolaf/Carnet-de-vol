@@ -226,6 +226,20 @@ function loadVisible() {
   }
 }
 
+const CORS_RELAYS = [
+  (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
+  (url) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
+  (url) => 'https://corsproxy.io/?url=' + encodeURIComponent(url),
+];
+
+let relayUsed = false;
+
+function fetchWithTimeout(url, options, ms = 25000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...options, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
 async function getOpenSkyHeaders() {
   let creds = null;
   try { creds = JSON.parse(localStorage.getItem('opensky_credentials') || 'null'); } catch { /* ignore */ }
@@ -240,7 +254,12 @@ async function getOpenSkyHeaders() {
     client_id: creds.clientId,
     client_secret: creds.clientSecret,
   });
-  const res = await fetch(OPENSKY_TOKEN_URL, { method: 'POST', body });
+  let res;
+  try {
+    res = await fetch(OPENSKY_TOKEN_URL, { method: 'POST', body });
+  } catch (err) {
+    throw new Error('Impossible de joindre le serveur d\'authentification OpenSky (blocage navigateur) : ' + err.message);
+  }
   if (!res.ok) {
     throw new Error('Authentification OpenSky impossible : vérifiez vos identifiants dans Réglages.');
   }
@@ -255,11 +274,28 @@ async function getOpenSkyHeaders() {
 
 async function jsonFetch(url) {
   const headers = await getOpenSkyHeaders();
+  const hasCreds = Object.prototype.hasOwnProperty.call(headers, 'Authorization');
+
   let res;
   try {
-    res = await fetch(url, { headers });
+    res = await fetchWithTimeout(url, { headers });
   } catch (err) {
-    throw new Error('Impossible de joindre OpenSky depuis le navigateur (réseau ou blocage) : ' + err.message);
+    if (hasCreds) {
+      throw new Error('Impossible de joindre OpenSky depuis le navigateur (blocage CORS probable malgré vos identifiants). Le vol ' +
+        'ne peut pas être récupéré directement : configurez un relais dédié (voir README).');
+    }
+    for (const relay of CORS_RELAYS) {
+      try {
+        const rres = await fetchWithTimeout(relay(url), {});
+        if (rres.ok) {
+          relayUsed = true;
+          return rres.json();
+        }
+      } catch (err2) {
+        // on essaie le relais suivant
+      }
+    }
+    throw new Error('OpenSky est injoignable, directement et via les relais publics. Vérifiez votre connexion internet et réessayez.');
   }
   if (res.status === 429) {
     throw new Error('Quota OpenSky atteint. Réessayez plus tard, ou ajoutez vos identifiants OpenSky dans Réglages.');
@@ -372,7 +408,8 @@ async function confirmAndSave(candidate, meta) {
   visibleIds.add(record.id);
   saveVisible();
   await reloadFlights();
-  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + path.length + ' points GPS).', 'success');
+  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + path.length + ' points GPS' +
+    (relayUsed ? ', via relais public' : '') + ').', 'success');
 }
 
 function openChooser(candidates, meta, manualMode) {
