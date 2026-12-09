@@ -114,6 +114,7 @@ const els = {
   callsign: document.getElementById('callsign'),
   date: document.getElementById('date'),
   reg: document.getElementById('reg'),
+  hex: document.getElementById('hex'),
   dep: document.getElementById('dep'),
   arr: document.getElementById('arr'),
   status: document.getElementById('status'),
@@ -489,10 +490,32 @@ function normalizeHex(value) {
   return String(value || '').toLowerCase().replace(/[^0-9a-f]/g, '');
 }
 
-async function lookupHexByRegistration(reg) {
-  const candidates = [reg.trim().toUpperCase(), reg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')]
+function getRegHexMap() {
+  try {
+    return JSON.parse(localStorage.getItem('reg_hex_map') || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function cacheRegHex(reg, hex) {
+  const map = getRegHexMap();
+  map[String(reg).trim().toUpperCase()] = hex;
+  localStorage.setItem('reg_hex_map', JSON.stringify(map));
+}
+
+function regCandidates(reg) {
+  return [reg.trim().toUpperCase(), reg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')]
     .filter((v, i, arr) => v && arr.indexOf(v) === i);
-  for (const candidate of candidates) {
+}
+
+async function lookupHexByRegistration(reg) {
+  const map = getRegHexMap();
+  const cached = map[reg.trim().toUpperCase()];
+  if (cached && normalizeHex(cached).length === 6) {
+    return { hex: normalizeHex(cached), registration: reg.trim().toUpperCase() };
+  }
+  for (const candidate of regCandidates(reg)) {
     try {
       const res = await fetchWithTimeout(ADSBDB_REGISTRATION_URL + encodeURIComponent(candidate), {});
       if (!res.ok) continue;
@@ -500,10 +523,34 @@ async function lookupHexByRegistration(reg) {
       const r = data && data.response;
       const hex = r ? normalizeHex(r.mode_s) : '';
       if (hex && hex.length === 6) {
+        cacheRegHex(reg, hex);
         return { hex, registration: r.registration || candidate };
       }
     } catch {
       continue;
+    }
+  }
+  return null;
+}
+
+async function lookupHexByLiveReg(reg) {
+  for (const candidate of regCandidates(reg)) {
+    for (const base of ['https://api.adsb.lol/v2/reg/', 'https://api.airplanes.live/v2/reg/']) {
+      try {
+        const res = await fetchWithTimeout(base + encodeURIComponent(candidate), {});
+        if (!res.ok) continue;
+        const data = await res.json();
+        const ac = Array.isArray(data && data.ac) ? data.ac : [];
+        const withHex = ac.filter((a) => normalizeHex(a && a.hex).length === 6);
+        if (withHex.length) {
+          const a = withHex[0];
+          const hex = normalizeHex(a.hex);
+          cacheRegHex(reg, hex);
+          return { hex, registration: a.r || candidate };
+        }
+      } catch {
+        continue;
+      }
     }
   }
   return null;
@@ -665,11 +712,17 @@ async function handleSearch(event) {
       destLon: route && route.destination ? route.destination.longitude : null,
     };
     const regInput = els.reg.value.trim();
+    const manualHex = normalizeHex(els.hex.value);
     const liveCandidates = [norm];
     if (route && route.callsignIcao) liveCandidates.push(normalizeCallsign(route.callsignIcao));
 
     if (meta.hex) {
       setStatus('Avion identifié via le numéro de vol.', 'info');
+    }
+    if (!meta.hex && manualHex.length === 6) {
+      meta.hex = manualHex;
+      if (regInput) cacheRegHex(regInput, manualHex);
+      setStatus('Avion identifié via le code hex saisi.', 'info');
     }
     if (!meta.hex && regInput) {
       setStatus('Recherche de l\'avion par immatriculation…', 'info');
@@ -678,6 +731,15 @@ async function handleSearch(event) {
         meta.hex = found.hex;
         meta.registration = found.registration;
         setStatus('Avion identifié : ' + found.registration + '.', 'info');
+      }
+    }
+    if (!meta.hex && regInput) {
+      setStatus('Recherche de l\'avion en direct par immatriculation…', 'info');
+      const found = await lookupHexByLiveReg(regInput);
+      if (found) {
+        meta.hex = found.hex;
+        meta.registration = found.registration;
+        setStatus('Avion identifié en direct : ' + found.registration + '.', 'info');
       }
     }
     if (!meta.hex) {
@@ -690,10 +752,10 @@ async function handleSearch(event) {
       }
     }
     if (!meta.hex) {
-      if (regInput) {
-        setStatus('Immatriculation « ' + regInput.toUpperCase() + ' » inconnue d\'adsbdb et aucun avion en vol avec ce numéro. Vérifiez l\'immatriculation (ex. F-HTUX, visible sur Flightradar24).', 'error');
+      if (regInput || manualHex) {
+        setStatus('Avion introuvable : immatriculation ou code hex non reconnu, et aucun avion en vol avec ce numéro. Vérifiez le code hex sur Flightradar24 (page data de l\'avion, « ICAO 24-bit address ») et réessayez.', 'error');
       } else {
-        setStatus('adsbdb ne connaît pas l\'avion de ce numéro de vol. Ajoutez son immatriculation dans le champ prévu (ex. F-HTUX, visible sur Flightradar24 ou votre carnet) et relancez.', 'error');
+        setStatus('adsbdb ne connaît pas l\'avion de ce numéro de vol. Ajoutez son immatriculation (ex. F-HTUX) ou son code hex (Options avancées) et relancez.', 'error');
       }
       return;
     }

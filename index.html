@@ -28,7 +28,9 @@
         <label for="reg">Immatriculation de l'avion (optionnel mais recommandé)</label>
         <input id="reg" placeholder="F-HTUX — visible sur Flightradar24 ou votre carnet">
         <details id="airports-details">
-          <summary>Aéroports (recherche manuelle, optionnel)</summary>
+          <summary>Options avancées</summary>
+          <label for="hex">Code hex de l'avion (si l'immatriculation échoue)</label>
+          <input id="hex" placeholder="ex. 39c412 — Flightradar24, page data de l'avion">
           <label for="dep">Départ (ICAO ou IATA)</label>
           <input id="dep" list="airports" placeholder="LFPG ou CDG">
           <label for="arr">Arrivée (ICAO ou IATA)</label>
