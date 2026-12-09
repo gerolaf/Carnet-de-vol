@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carnet de vol — Traces GPS</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>✈️ Carnet de vol — Traces GPS</h1>
+    <div class="header-actions">
+      <button id="btn-settings" type="button">Réglages</button>
+      <button id="btn-export" type="button">Exporter</button>
+      <label class="button-like" for="import-file">Importer</label>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <form id="search-form" autocomplete="off">
+        <label for="callsign">Numéro de vol</label>
+        <input id="callsign" placeholder="AF1234 ou AFR1234" required>
+        <label for="date">Date du vol</label>
+        <input type="date" id="date" required>
+        <details id="airports-details">
+          <summary>Aéroports (recherche manuelle, optionnel)</summary>
+          <label for="dep">Départ (ICAO ou IATA)</label>
+          <input id="dep" list="airports" placeholder="LFPG ou CDG">
+          <label for="arr">Arrivée (ICAO ou IATA)</label>
+          <input id="arr" list="airports" placeholder="LFPO ou ORY">
+        </details>
+        <button type="submit" id="btn-search">Télécharger la trace</button>
+      </form>
+
+      <div id="status" role="status"></div>
+      <datalist id="airports"></datalist>
+
+      <section class="flights">
+        <div class="list-head">
+          <h2>Mes vols <span id="flight-count"></span></h2>
+          <label class="heat-toggle"><input type="checkbox" id="heat-toggle"> Carte de chaleur</label>
+        </div>
+        <ul id="flight-list"></ul>
+        <p id="empty-message" class="empty hidden">Aucun vol enregistré pour l'instant. Recherchez votre premier vol ci-dessus.</p>
+      </section>
+
+      <details class="help">
+        <summary>Aide</summary>
+        <ul>
+          <li>Le numéro de vol peut s'écrire en format IATA (<code>AF1234</code>) ou ICAO (<code>AFR1234</code>).</li>
+          <li>Si le vol n'est pas trouvé automatiquement, ouvrez « Aéroports » et indiquez les codes départ/arrivée.</li>
+          <li>Les traces détaillées d'OpenSky ne couvrent que les vols récents (environ 30 derniers jours) : enregistrez chaque vol peu de temps après.</li>
+          <li>Vos données restent dans ce navigateur. Utilisez Exporter/Importer pour les sauvegarder ou les transférer.</li>
+          <li>Sur la carte : molette pour zoomer, clic-glisser pour déplacer.</li>
+        </ul>
+      </details>
+    </aside>
+
+    <div id="map"></div>
+  </main>
+
+  <div id="chooser-overlay" class="overlay hidden">
+    <div class="modal">
+      <h2 id="chooser-title">Plusieurs vols possibles</h2>
+      <p id="chooser-note"></p>
+      <ul id="chooser-list"></ul>
+      <button type="button" id="chooser-cancel">Annuler</button>
+    </div>
+  </div>
+
+  <div id="settings-overlay" class="overlay hidden">
+    <div class="modal">
+      <h2>Réglages OpenSky (optionnel)</h2>
+      <p>Des identifiants OpenSky augmentent vos quotas de recherche. Ils sont stockés uniquement dans ce navigateur.</p>
+      <label for="osky-client-id">Client ID</label>
+      <input id="osky-client-id" placeholder="ex. carnet-de-vol-app">
+      <label for="osky-client-secret">Client Secret</label>
+      <input id="osky-client-secret" type="password" placeholder="votre secret OpenSky">
+      <div class="modal-actions">
+        <button type="button" id="settings-save">Enregistrer</button>
+        <button type="button" id="settings-clear">Effacer</button>
+        <button type="button" id="settings-cancel">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
