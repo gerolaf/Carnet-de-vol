@@ -297,7 +297,9 @@ async function getOpenSkyHeaders() {
         }
       } catch { /* ignore */ }
       if (res.status === 400 || res.status === 401) {
-        throw new Error('Identifiants OpenSky refusés (code ' + res.status + ') : recopiez le Client ID et le Client Secret sans les guillemets ni espaces, chacun dans son champ.');
+        throw new Error('Identifiants OpenSky refusés (code ' + res.status +
+          (detail ? ' — raison : ' + detail : '') +
+          '). Recopiez la valeur de client_id dans Client ID et celle de client_secret dans Client Secret, sans les guillemets.');
       }
       problems.push(label + ' : code ' + res.status + (detail ? ' — ' + detail : ''));
       continue;
