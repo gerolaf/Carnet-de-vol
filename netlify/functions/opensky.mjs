@@ -39,10 +39,13 @@ export default async (request) => {
   }
   try {
     const upstream = await fetch(parsed.toString(), { method: request.method, headers, body });
+    const cleanHeaders = new Headers();
+    const contentType = upstream.headers.get('content-type');
+    if (contentType) cleanHeaders.set('Content-Type', contentType);
     return cors(new Response(upstream.body, {
       status: upstream.status,
       statusText: upstream.statusText,
-      headers: upstream.headers,
+      headers: cleanHeaders,
     }));
   } catch {
     return jsonError('OpenSky injoignable depuis le serveur', 502);

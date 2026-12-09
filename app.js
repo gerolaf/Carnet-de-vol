@@ -270,7 +270,10 @@ async function getOpenSkyHeaders() {
     throw new Error('Impossible de joindre le serveur d\'authentification OpenSky (blocage navigateur). Configurez un relais personnel dans Réglages.');
   }
   if (!res.ok) {
-    throw new Error('Authentification OpenSky impossible : vérifiez vos identifiants dans Réglages.');
+    if (res.status === 400 || res.status === 401) {
+      throw new Error('Identifiants OpenSky refusés (code ' + res.status + ') : recopiez le Client ID et le Client Secret sans les guillemets ni espaces, chacun dans son champ.');
+    }
+    throw new Error('Le serveur d\'authentification OpenSky a renvoyé une erreur (code ' + res.status + '). Réessayez dans quelques minutes.');
   }
   const data = await res.json();
   const token = {
