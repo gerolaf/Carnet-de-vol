@@ -265,13 +265,24 @@ async function getOpenSkyHeaders() {
   if (relayBase) tokenUrls.push(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
   tokenUrls.push(OPENSKY_TOKEN_URL);
   tokenUrls.push('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
+  tokenUrls.push('https://corsproxy.io/?url=' + encodeURIComponent(OPENSKY_TOKEN_URL));
+  tokenUrls.push('https://api.allorigins.win/raw?url=' + encodeURIComponent(OPENSKY_TOKEN_URL));
+  tokenUrls.push('https://proxy.cors.dev/' + OPENSKY_TOKEN_URL);
+  const tokenUrlLabels = new Map();
+  if (relayBase) tokenUrlLabels.set(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais personnel');
+  tokenUrlLabels.set(OPENSKY_TOKEN_URL, 'direct');
+  tokenUrlLabels.set('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'serveur intégré');
+  tokenUrlLabels.set('https://corsproxy.io/?url=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais public');
+  tokenUrlLabels.set('https://api.allorigins.win/raw?url=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais public');
+  tokenUrlLabels.set('https://proxy.cors.dev/' + OPENSKY_TOKEN_URL, 'relais public');
   const problems = [];
   for (const tokenUrl of tokenUrls) {
+    const label = tokenUrlLabels.get(tokenUrl) || 'relais';
     let res;
     try {
       res = await fetch(tokenUrl, { method: 'POST', body });
     } catch (err) {
-      problems.push('direct : ' + (err && err.message ? err.message : 'réseau'));
+      problems.push(label + ' : ' + (err && err.message ? err.message : 'réseau'));
       continue;
     }
     if (!res.ok) {
@@ -288,7 +299,7 @@ async function getOpenSkyHeaders() {
       if (res.status === 400 || res.status === 401) {
         throw new Error('Identifiants OpenSky refusés (code ' + res.status + ') : recopiez le Client ID et le Client Secret sans les guillemets ni espaces, chacun dans son champ.');
       }
-      problems.push('code ' + res.status + (detail ? ' — ' + detail : ''));
+      problems.push(label + ' : code ' + res.status + (detail ? ' — ' + detail : ''));
       continue;
     }
     const data = await res.json();
