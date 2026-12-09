@@ -230,7 +230,7 @@ function loadVisible() {
 const CORS_RELAYS = [
   (url) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
   (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
-  (url) => 'https://corsproxy.io/?url=' + encodeURIComponent(url),
+  (url) => 'https://proxy.cors.dev/' + url,
 ];
 
 let relayUsed = null;
@@ -265,14 +265,12 @@ async function getOpenSkyHeaders() {
   if (relayBase) tokenUrls.push(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
   tokenUrls.push(OPENSKY_TOKEN_URL);
   tokenUrls.push('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL));
-  tokenUrls.push('https://corsproxy.io/?url=' + encodeURIComponent(OPENSKY_TOKEN_URL));
   tokenUrls.push('https://api.allorigins.win/raw?url=' + encodeURIComponent(OPENSKY_TOKEN_URL));
   tokenUrls.push('https://proxy.cors.dev/' + OPENSKY_TOKEN_URL);
   const tokenUrlLabels = new Map();
   if (relayBase) tokenUrlLabels.set(relayBase + '?target=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais personnel');
   tokenUrlLabels.set(OPENSKY_TOKEN_URL, 'direct');
   tokenUrlLabels.set('/api/opensky?target=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'serveur intégré');
-  tokenUrlLabels.set('https://corsproxy.io/?url=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais public');
   tokenUrlLabels.set('https://api.allorigins.win/raw?url=' + encodeURIComponent(OPENSKY_TOKEN_URL), 'relais public');
   tokenUrlLabels.set('https://proxy.cors.dev/' + OPENSKY_TOKEN_URL, 'relais public');
   const problems = [];
@@ -297,9 +295,13 @@ async function getOpenSkyHeaders() {
         }
       } catch { /* ignore */ }
       if (res.status === 400 || res.status === 401) {
-        throw new Error('Identifiants OpenSky refusés (code ' + res.status +
-          (detail ? ' — raison : ' + detail : '') +
-          '). Recopiez la valeur de client_id dans Client ID et celle de client_secret dans Client Secret, sans les guillemets.');
+        if (/invalid_client|invalid_grant|unauthorized_client/i.test(detail)) {
+          throw new Error('Identifiants OpenSky refusés par OpenSky même (raison : ' + detail +
+            '). Recopiez la valeur de clientId dans Client ID et celle de clientSecret dans Client Secret, sans les guillemets.');
+        }
+        problems.push(label + ' : relais indisponible (code ' + res.status +
+          (detail ? ' — ' + detail : '') + ')');
+        continue;
       }
       problems.push(label + ' : code ' + res.status + (detail ? ' — ' + detail : ''));
       continue;
