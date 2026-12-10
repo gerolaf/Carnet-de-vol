@@ -128,6 +128,8 @@ const els = {
   filterDateFrom: document.getElementById('filter-date-from'),
   filterDateTo: document.getElementById('filter-date-to'),
   filterReset: document.getElementById('filter-reset'),
+  filterReg: document.getElementById('filter-reg'),
+  filterAirline: document.getElementById('filter-airline'),
   btnExport: document.getElementById('btn-export'),
   importFile: document.getElementById('import-file'),
 };
@@ -532,6 +534,7 @@ async function saveLegAsFlight(leg, meta) {
     date: meta.dateStr,
     icao24: meta.hex,
     registration: meta.registration,
+    airline: meta.airline || null,
     origin: { icao: meta.depIcao, iata: toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon },
     destination: { icao: meta.arrIcao, iata: toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon },
     firstSeen: Math.round(leg.start),
@@ -624,6 +627,7 @@ async function lookupRoute(callsign) {
       origin: r.flightroute.origin || null,
       destination: r.flightroute.destination || null,
       aircraft: r.aircraft || null,
+      airline: (r.flightroute && r.flightroute.airline) || null,
     };
   } catch {
     return null;
@@ -662,6 +666,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       dateStr,
       hex: hexDirect,
       registration: route && route.aircraft ? route.aircraft.registration : null,
+      airline: route && route.airline ? route.airline.name : null,
       depIcao: (route && route.origin && route.origin.icao_code) || '',
       arrIcao: (route && route.destination && route.destination.icao_code) || '',
       originLat: route && route.origin ? route.origin.latitude : null,
@@ -765,7 +770,8 @@ function renderList() {
     route.className = 'route';
     const from = f.origin && (f.origin.iata || f.origin.icao) || '?';
     const to = f.destination && (f.destination.iata || f.destination.icao) || '?';
-    route.textContent = from + ' → ' + to + ' · ' + f.path.length + ' points';
+    const details = [f.registration, f.airline].filter(Boolean).join(' · ');
+    route.textContent = from + ' → ' + to + ' · ' + f.path.length + ' points' + (details ? ' · ' + details : '');
     info.appendChild(title);
     info.appendChild(route);
 
@@ -815,15 +821,23 @@ function airportMatches(flightPlace, input) {
   return flightPlace.icao === code || flightPlace.iata === code;
 }
 
+function normalizeReg(value) {
+  return (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 function flightMatchesFilters(f) {
   const from = els.filterFrom.value.trim();
   const to = els.filterTo.value.trim();
   const dateFrom = els.filterDateFrom.value;
   const dateTo = els.filterDateTo.value;
+  const reg = normalizeReg(els.filterReg.value);
+  const airline = els.filterAirline.value.trim().toLowerCase();
   if (from && !airportMatches(f.origin, from)) return false;
   if (to && !airportMatches(f.destination, to)) return false;
   if (dateFrom && f.date < dateFrom) return false;
   if (dateTo && f.date > dateTo) return false;
+  if (reg && normalizeReg(f.registration) !== reg) return false;
+  if (airline && !(f.airline || '').toLowerCase().includes(airline)) return false;
   return true;
 }
 
@@ -957,7 +971,7 @@ function init() {
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
-  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo]) {
+  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline]) {
     input.addEventListener('input', () => {
       renderList();
       drawMap();
@@ -968,6 +982,8 @@ function init() {
     els.filterTo.value = '';
     els.filterDateFrom.value = '';
     els.filterDateTo.value = '';
+    els.filterReg.value = '';
+    els.filterAirline.value = '';
     renderList();
     drawMap();
   });
