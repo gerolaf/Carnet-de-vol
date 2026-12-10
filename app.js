@@ -3,6 +3,7 @@
 const ADSBDB_URL = 'https://api.adsbdb.com/v0/callsign/';
 const ADSBDB_REGISTRATION_URL = 'https://api.adsbdb.com/v0/registration/';
 const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
+const HEXDB_REGISTRATION_URL = 'https://hexdb.io/api/v2/aircraft?registration=';
 
 const AIRPORTS = [
   { icao: 'LFPG', iata: 'CDG', name: 'Paris-Charles-de-Gaulle' },
@@ -245,6 +246,21 @@ async function lookupHexByRegistration(reg) {
       if (hex && hex.length === 6) {
         cacheRegHex(reg, hex);
         return { hex, registration: r.registration || candidate };
+      }
+    } catch {
+      continue;
+    }
+  }
+  for (const candidate of regCandidates(reg)) {
+    try {
+      const res = await fetchWithTimeout(HEXDB_REGISTRATION_URL + encodeURIComponent(candidate), {});
+      if (!res.ok) continue;
+      const data = await res.json();
+      const results = Array.isArray(data && data.results) ? data.results : [];
+      const hit = results.find((a) => a && normalizeHex(a.hex).length === 6);
+      if (hit) {
+        cacheRegHex(reg, normalizeHex(hit.hex));
+        return { hex: normalizeHex(hit.hex), registration: hit.registration || candidate };
       }
     } catch {
       continue;
