@@ -261,26 +261,55 @@ async function lookupHexByRegistration(reg) {
     }
   }
   for (const candidate of regCandidates(reg)) {
-    try {
-      const res = await fetchWithTimeout(HEXDB_REGISTRATION_URL + encodeURIComponent(candidate), {});
-      if (!res.ok) {
-        hexDiag.push('hexdb-http' + res.status);
-        continue;
+    const direct = await fetchHexdbRegistration(candidate, 'hexdb');
+    if (direct) {
+      cacheRegHex(reg, normalizeHex(direct.hex));
+      return { hex: normalizeHex(direct.hex), registration: direct.registration || candidate };
+    }
+    for (const relay of HEXDB_RELAYS) {
+      const viaRelay = await fetchHexdbRegistration(candidate, 'relais', relay + encodeURIComponent('https://hexdb.io/api/v2/aircraft?registration=' + candidate));
+      if (viaRelay) {
+        cacheRegHex(reg, normalizeHex(viaRelay.hex));
+        return { hex: normalizeHex(viaRelay.hex), registration: viaRelay.registration || candidate };
       }
-      const data = await res.json();
-      const results = Array.isArray(data && data.results) ? data.results : [];
-      const hit = results.find((a) => a && normalizeHex(a.hex).length === 6);
-      if (hit) {
-        cacheRegHex(reg, normalizeHex(hit.hex));
-        return { hex: normalizeHex(hit.hex), registration: hit.registration || candidate };
-      }
-      hexDiag.push('hexdb-absent');
-    } catch {
-      hexDiag.push('hexdb-bloque');
-      continue;
     }
   }
   return lookupHexInStaticDb(reg);
+}
+
+const HEXDB_RELAYS = [
+  'https://api.allorigins.win/raw?url=',
+  'https://api.codetabs.com/v1/proxy?quest=',
+  'https://r.jina.ai/',
+];
+
+async function fetchHexdbRegistration(candidate, label, url) {
+  const target = url || (HEXDB_REGISTRATION_URL + encodeURIComponent(candidate));
+  try {
+    const res = await fetchWithTimeout(target, {});
+    if (!res.ok) {
+      hexDiag.push(label + '-http' + res.status);
+      return null;
+    }
+    const text = await res.text();
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      hexDiag.push(label + '-reponse-invalide');
+      return null;
+    }
+    const data = JSON.parse(text.slice(start, end + 1));
+    const results = Array.isArray(data && data.results) ? data.results : [];
+    const hit = results.find((a) => a && normalizeHex(a.hex).length === 6);
+    if (!hit) {
+      hexDiag.push(label + '-absent');
+      return null;
+    }
+    return { hex: normalizeHex(hit.hex), registration: hit.registration || candidate };
+  } catch {
+    hexDiag.push(label + '-bloque');
+    return null;
+  }
 }
 
 async function lookupHexInStaticDb(reg) {
@@ -305,8 +334,6 @@ async function lookupHexInStaticDb(reg) {
     const reader = res.body.pipeThrough(new DecompressionStream('gzip')).getReader();
     const decoder = new TextDecoder();
     let buf = '';
-    let hexIdx = 0;
-    let regIdx = 1;
     let linesRead = 0;
     while (true) {
       const chunk = await reader.read();
@@ -316,25 +343,25 @@ async function lookupHexInStaticDb(reg) {
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
-        if (linesRead === 0) {
-          const head = line.split(',').map((h) => h.trim().toLowerCase());
-          const hexCol = head.findIndex((h) => h === 'mode_s' || h === 'icao24' || h === 'hex');
-          const regCol = head.findIndex((h) => h === 'r' || h === 'registration');
-          if (hexCol >= 0 && regCol >= 0) {
-            hexIdx = hexCol;
-            regIdx = regCol;
-            linesRead = 1;
-            continue;
-          }
-        }
         linesRead += 1;
         const cols = line.split(',');
-        const rowHex = normalizeHex(cols[hexIdx]);
-        const rowReg = (cols[regIdx] || '').trim().toUpperCase();
-        if (rowHex.length === 6 && candidates.has(rowReg)) {
-          cacheRegHex(reg, rowHex);
-          hexDiag.push('base-trouve');
-          return { hex: rowHex, registration: rowReg };
+        const limit = Math.min(cols.length, 8);
+        let regPos = -1;
+        for (let i = 0; i < limit; i++) {
+          if (candidates.has((cols[i] || '').trim().toUpperCase())) {
+            regPos = i;
+            break;
+          }
+        }
+        if (regPos < 0) continue;
+        for (let i = 0; i < limit; i++) {
+          if (i === regPos) continue;
+          const hex = normalizeHex(cols[i]);
+          if (hex.length === 6) {
+            cacheRegHex(reg, hex);
+            hexDiag.push('base-trouve');
+            return { hex, registration: (cols[regPos] || '').trim().toUpperCase() };
+          }
         }
       }
     }
