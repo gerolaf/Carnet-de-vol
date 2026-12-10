@@ -130,6 +130,7 @@ const els = {
   filterReset: document.getElementById('filter-reset'),
   filterReg: document.getElementById('filter-reg'),
   filterAirline: document.getElementById('filter-airline'),
+  filterType: document.getElementById('filter-type'),
   btnExport: document.getElementById('btn-export'),
   importFile: document.getElementById('import-file'),
 };
@@ -260,7 +261,7 @@ async function lookupHexByRegistration(reg) {
       const hex = r ? normalizeHex(r.mode_s) : '';
       if (hex && hex.length === 6) {
         cacheRegHex(reg, hex);
-        return { hex, registration: r.registration || candidate };
+        return { hex, registration: r.registration || candidate, typeCode: r.type || null };
       }
       hexDiag.push('adsbdb-sans-hex');
     } catch {
@@ -399,7 +400,7 @@ async function lookupHexByLiveReg(reg) {
           const a = withHex[0];
           const hex = normalizeHex(a.hex);
           cacheRegHex(reg, hex);
-          return { hex, registration: a.r || candidate };
+          return { hex, registration: a.r || candidate, typeCode: a.t || null };
         }
       } catch {
         continue;
@@ -420,7 +421,7 @@ async function lookupHexByLiveCallsign(callsigns) {
         const withHex = ac.filter((a) => a && normalizeHex(a.hex).length === 6);
         if (withHex.length) {
           const a = withHex[0];
-          return { hex: normalizeHex(a.hex), registration: a.r || null };
+          return { hex: normalizeHex(a.hex), registration: a.r || null, typeCode: a.t || null };
         }
       } catch {
         continue;
@@ -534,6 +535,7 @@ async function saveLegAsFlight(leg, meta) {
     date: meta.dateStr,
     icao24: meta.hex,
     registration: meta.registration,
+    aircraftType: meta.aircraftType || null,
     airline: meta.airline || null,
     origin: { icao: meta.depIcao, iata: toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon },
     destination: { icao: meta.arrIcao, iata: toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon },
@@ -666,6 +668,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       dateStr,
       hex: hexDirect,
       registration: route && route.aircraft ? route.aircraft.registration : null,
+      aircraftType: route && route.aircraft ? (route.aircraft.type || route.aircraft.icao_type || null) : null,
       airline: route && route.airline ? route.airline.name : null,
       depIcao: (route && route.origin && route.origin.icao_code) || '',
       arrIcao: (route && route.destination && route.destination.icao_code) || '',
@@ -686,6 +689,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       if (found) {
         meta.hex = found.hex;
         meta.registration = found.registration;
+        if (!meta.aircraftType && found.typeCode) meta.aircraftType = found.typeCode;
         setStatus(prefix + 'Avion identifié : ' + found.registration + '.', 'info');
       }
     }
@@ -695,6 +699,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       if (found) {
         meta.hex = found.hex;
         meta.registration = found.registration;
+        if (!meta.aircraftType && found.typeCode) meta.aircraftType = found.typeCode;
         setStatus(prefix + 'Avion identifié en direct : ' + found.registration + '.', 'info');
       }
     }
@@ -704,6 +709,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       if (found) {
         meta.hex = found.hex;
         if (found.registration) meta.registration = found.registration;
+        if (!meta.aircraftType && found.typeCode) meta.aircraftType = found.typeCode;
         setStatus(prefix + 'Avion identifié en direct : ' + (found.registration || meta.hex.toUpperCase()) + '.', 'info');
       }
     }
@@ -717,6 +723,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
     }
     setStatus(prefix + 'Avion ' + meta.hex.toUpperCase() + (meta.registration ? ' (' + meta.registration + ')' : '') + '. Téléchargement de la trace (adsb.lol)…', 'info');
     const data = await fetchAdsbLolTrace(meta.hex);
+    if (!meta.aircraftType && data && data.t) meta.aircraftType = data.t;
     const points = parseAdsbLolPoints(data);
     if (!points.length) {
       setStatus(prefix + 'Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol. (code ' + String(meta.hex).toUpperCase() + ' · ' + traceDiag.join(', ') + ')', 'error');
@@ -770,7 +777,7 @@ function renderList() {
     route.className = 'route';
     const from = f.origin && (f.origin.iata || f.origin.icao) || '?';
     const to = f.destination && (f.destination.iata || f.destination.icao) || '?';
-    const details = [f.registration, f.airline].filter(Boolean).join(' · ');
+    const details = [f.registration, f.aircraftType, f.airline].filter(Boolean).join(' · ');
     route.textContent = from + ' → ' + to + ' · ' + f.path.length + ' points' + (details ? ' · ' + details : '');
     info.appendChild(title);
     info.appendChild(route);
@@ -838,6 +845,8 @@ function flightMatchesFilters(f) {
   if (dateTo && f.date > dateTo) return false;
   if (reg && normalizeReg(f.registration) !== reg) return false;
   if (airline && !(f.airline || '').toLowerCase().includes(airline)) return false;
+  const type = els.filterType.value.trim().toUpperCase();
+  if (type && !(f.aircraftType || '').toUpperCase().includes(type)) return false;
   return true;
 }
 
@@ -971,7 +980,7 @@ function init() {
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
-  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline]) {
+  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType]) {
     input.addEventListener('input', () => {
       renderList();
       drawMap();
@@ -984,6 +993,7 @@ function init() {
     els.filterDateTo.value = '';
     els.filterReg.value = '';
     els.filterAirline.value = '';
+    els.filterType.value = '';
     renderList();
     drawMap();
   });
