@@ -5,6 +5,7 @@ const ADSBDB_REGISTRATION_URL = 'https://api.adsbdb.com/v0/registration/';
 const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
 const HEXDB_REGISTRATION_URL = 'https://hexdb.io/api/v2/aircraft?registration=';
 const TAR1090_DB_URL = 'https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz';
+const RELAY_BASE = location.hostname.indexOf('netlify') >= 0 ? '' : 'https://carnet-de-vol3d.netlify.app';
 
 const AIRPORTS = [
   { icao: 'LFPG', iata: 'CDG', name: 'Paris-Charles-de-Gaulle' },
@@ -261,7 +262,7 @@ async function lookupHexByRegistration(reg) {
     }
   }
   for (const candidate of regCandidates(reg)) {
-    const viaFunction = await fetchHexdbRegistration(candidate, 'hexdb-serveur', '/.netlify/functions/hexdb?reg=' + encodeURIComponent(candidate));
+    const viaFunction = await fetchHexdbRegistration(candidate, 'hexdb-serveur', RELAY_BASE + '/.netlify/functions/hexdb?reg=' + encodeURIComponent(candidate));
     if (viaFunction) {
       cacheRegHex(reg, normalizeHex(viaFunction.hex));
       return { hex: normalizeHex(viaFunction.hex), registration: viaFunction.registration || candidate };
@@ -427,7 +428,7 @@ let traceDiag = [];
 async function fetchAdsbLolTrace(hex) {
   traceDiag = [];
   const clean = String(hex).toLowerCase().replace(/[^0-9a-f]/g, '');
-  for (const base of ['/.netlify/functions/trace?hex=', ADSBLOL_TRACE_URL]) {
+  for (const base of [RELAY_BASE + '/.netlify/functions/trace?hex=', ADSBLOL_TRACE_URL]) {
     let res;
     try {
       res = await fetchWithTimeout(base + encodeURIComponent(clean), {}, 30000);
