@@ -763,6 +763,7 @@ function drawMap() {
   }
 
   const shown = flights.filter((f) => visibleIds.has(f.id));
+  const heatOn = els.heatToggle.checked;
   const allPoints = [];
   const bounds = [];
 
@@ -771,26 +772,38 @@ function drawMap() {
     const pts = pathPoints(f);
     allPoints.push(...pts.map((p) => [p[0], p[1], 1]));
     if (pts.length) bounds.push(...pts);
-    L.polyline(pts, { color: colorFor(i), weight: 3, opacity: 0.85 })
-      .bindTooltip(f.callsign + ' · ' + f.date)
-      .addTo(traceLayer);
-    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
-      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
-        L.circleMarker([place.lat, place.lon], {
-          radius: 5,
-          color: colorFor(i),
-          fillOpacity: 0.9,
-        }).bindTooltip(label + ' ' + (place.iata || place.icao)).addTo(traceLayer);
-      }
-    });
+    if (!heatOn) {
+      L.polyline(pts, { color: colorFor(i), weight: 3, opacity: 0.85 })
+        .bindTooltip(f.callsign + ' · ' + f.date)
+        .addTo(traceLayer);
+      [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
+        if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+          L.circleMarker([place.lat, place.lon], {
+            radius: 5,
+            color: colorFor(i),
+            fillOpacity: 0.9,
+          }).bindTooltip(label + ' ' + (place.iata || place.icao)).addTo(traceLayer);
+        }
+      });
+    }
   });
 
-  if (els.heatToggle.checked && allPoints.length) {
+  if (heatOn && allPoints.length) {
     heatLayer = L.heatLayer(allPoints, {
-      radius: 12,
-      blur: 20,
-      maxZoom: 8,
-      minOpacity: 0.3,
+      radius: 9,
+      blur: 12,
+      maxZoom: 9,
+      minOpacity: 0.2,
+      max: 3,
+      gradient: {
+        0.0: '#251960',
+        0.2: '#4524a0',
+        0.4: '#7b2fa8',
+        0.6: '#c03a83',
+        0.75: '#ee5566',
+        0.9: '#f98e5f',
+        1.0: '#f9d45c',
+      },
     }).addTo(map);
   }
 
