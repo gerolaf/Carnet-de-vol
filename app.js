@@ -123,6 +123,11 @@ const els = {
   chooserTitle: document.getElementById('chooser-title'),
   chooserNote: document.getElementById('chooser-note'),
   chooserList: document.getElementById('chooser-list'),
+  filterFrom: document.getElementById('filter-from'),
+  filterTo: document.getElementById('filter-to'),
+  filterDateFrom: document.getElementById('filter-date-from'),
+  filterDateTo: document.getElementById('filter-date-to'),
+  filterReset: document.getElementById('filter-reset'),
   btnExport: document.getElementById('btn-export'),
   importFile: document.getElementById('import-file'),
 };
@@ -738,11 +743,15 @@ function colorFor(index) {
 
 function renderList() {
   els.list.innerHTML = '';
-  els.count.textContent = flights.length ? '(' + flights.length + ')' : '';
+  const matching = flights.filter(flightMatchesFilters);
+  els.count.textContent = flights.length
+    ? (matching.length === flights.length ? '(' + flights.length + ')' : '(' + matching.length + ' / ' + flights.length + ')')
+    : '';
   els.empty.classList.toggle('hidden', flights.length > 0);
   flights.forEach((f, i) => {
     const li = document.createElement('li');
     li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
+    if (!flightMatchesFilters(f)) li.className += ' filtered-out';
 
     const dot = document.createElement('span');
     dot.className = 'dot';
@@ -800,12 +809,40 @@ function pathPoints(flight) {
     .map((p) => [p[1], p[2]]);
 }
 
+function airportMatches(flightPlace, input) {
+  if (!flightPlace) return false;
+  const code = input.trim().toUpperCase();
+  return flightPlace.icao === code || flightPlace.iata === code;
+}
+
+function flightMatchesFilters(f) {
+  const from = els.filterFrom.value.trim();
+  const to = els.filterTo.value.trim();
+  const dateFrom = els.filterDateFrom.value;
+  const dateTo = els.filterDateTo.value;
+  if (from && !airportMatches(f.origin, from)) return false;
+  if (to && !airportMatches(f.destination, to)) return false;
+  if (dateFrom && f.date < dateFrom) return false;
+  if (dateTo && f.date > dateTo) return false;
+  return true;
+}
+
+function visibleFlights() {
+  return flights.filter((f) => visibleIds.has(f.id) && flightMatchesFilters(f));
+}
+
 function initMap() {
   map = L.map('map').setView([46.6, 2.4], 5);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18,
     attribution: '&copy; OpenStreetMap contributors',
-  }).addTo(map);
+  });
+  const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 18,
+    attribution: 'Imagerie &copy; Esri, Maxar, Earthstar Geographics',
+  });
+  plan.addTo(map);
+  L.control.layers({ 'Plan': plan, 'Satellite': satellite }, {}, { position: 'topright' }).addTo(map);
   traceLayer = L.layerGroup().addTo(map);
   els.heatToggle.addEventListener('change', drawMap);
 }
@@ -817,7 +854,7 @@ function drawMap() {
     heatLayer = null;
   }
 
-  const shown = flights.filter((f) => visibleIds.has(f.id));
+  const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
   const allPoints = [];
   const bounds = [];
@@ -920,6 +957,20 @@ function init() {
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
+  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo]) {
+    input.addEventListener('input', () => {
+      renderList();
+      drawMap();
+    });
+  }
+  els.filterReset.addEventListener('click', () => {
+    els.filterFrom.value = '';
+    els.filterTo.value = '';
+    els.filterDateFrom.value = '';
+    els.filterDateTo.value = '';
+    renderList();
+    drawMap();
+  });
   document.getElementById('chooser-cancel').addEventListener('click', () => {
     els.chooserOverlay.classList.add('hidden');
     showNextChooser();

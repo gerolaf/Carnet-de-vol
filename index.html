@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <header>
@@ -30,6 +30,31 @@
       </form>
 
       <div id="status" role="status"></div>
+
+      <section class="filters">
+        <h2>Filtres</h2>
+        <div class="filter-row">
+          <div class="filter-field">
+            <label for="filter-from">Depuis</label>
+            <input id="filter-from" placeholder="ORY ou LFPO">
+          </div>
+          <div class="filter-field">
+            <label for="filter-to">Vers</label>
+            <input id="filter-to" placeholder="BER ou EDDB">
+          </div>
+        </div>
+        <div class="filter-row">
+          <div class="filter-field">
+            <label for="filter-date-from">Du</label>
+            <input type="date" id="filter-date-from">
+          </div>
+          <div class="filter-field">
+            <label for="filter-date-to">Au</label>
+            <input type="date" id="filter-date-to">
+          </div>
+        </div>
+        <button type="button" id="filter-reset">Tout afficher</button>
+      </section>
 
       <section class="flights">
         <div class="list-head">
@@ -68,6 +93,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

@@ -226,3 +226,44 @@ details[open] summary { margin-bottom: 0.5rem; }
   font-size: 0.75rem;
   color: var(--muted, #888);
 }
+
+.filters {
+  border-top: 1px solid var(--border);
+  padding: 0.6rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.filters h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.filter-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.filter-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.filter-field label {
+  font-size: 0.75rem;
+  color: var(--muted, #888);
+}
+
+.filter-field input {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.filtered-out {
+  opacity: 0.35;
+}
