@@ -425,13 +425,25 @@ async function lookupHexByLiveCallsign(callsigns) {
 
 let traceDiag = [];
 
+const TRACE_RELAYS = [
+  'https://api.allorigins.win/raw?url=',
+  'https://api.codetabs.com/v1/proxy?quest=',
+  'https://r.jina.ai/',
+];
+
 async function fetchAdsbLolTrace(hex) {
   traceDiag = [];
   const clean = String(hex).toLowerCase().replace(/[^0-9a-f]/g, '');
-  for (const base of [RELAY_BASE + '/.netlify/functions/trace?hex=', ADSBLOL_TRACE_URL]) {
+  const directUrl = ADSBLOL_TRACE_URL + encodeURIComponent(clean);
+  const urls = [
+    RELAY_BASE + '/.netlify/functions/trace?hex=' + encodeURIComponent(clean),
+    directUrl,
+  ];
+  for (const relay of TRACE_RELAYS) urls.push(relay + encodeURIComponent(directUrl));
+  for (const url of urls) {
     let res;
     try {
-      res = await fetchWithTimeout(base + encodeURIComponent(clean), {}, 30000);
+      res = await fetchWithTimeout(url, {}, 30000);
     } catch {
       traceDiag.push('reseau');
       continue;
@@ -441,7 +453,18 @@ async function fetchAdsbLolTrace(hex) {
       continue;
     }
     try {
-      const data = await res.json();
+      const text = await res.text();
+      const start = text.indexOf('{');
+      const end = text.lastIndexOf('}');
+      if (start < 0 || end <= start) {
+        traceDiag.push('reponse-invalide');
+        continue;
+      }
+      const data = JSON.parse(text.slice(start, end + 1));
+      if (!data || !Array.isArray(data.trace)) {
+        traceDiag.push('sans-trace');
+        continue;
+      }
       traceDiag.push('ok');
       return data;
     } catch {
