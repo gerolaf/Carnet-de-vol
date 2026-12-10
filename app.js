@@ -4,6 +4,7 @@ const ADSBDB_URL = 'https://api.adsbdb.com/v0/callsign/';
 const ADSBDB_REGISTRATION_URL = 'https://api.adsbdb.com/v0/registration/';
 const ADSBLOL_TRACE_URL = 'https://api.adsb.lol/1/trace/full/';
 const HEXDB_REGISTRATION_URL = 'https://hexdb.io/api/v2/aircraft?registration=';
+const TAR1090_DB_URL = 'https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz';
 
 const AIRPORTS = [
   { icao: 'LFPG', iata: 'CDG', name: 'Paris-Charles-de-Gaulle' },
@@ -265,6 +266,57 @@ async function lookupHexByRegistration(reg) {
     } catch {
       continue;
     }
+  }
+  return lookupHexInStaticDb(reg);
+}
+
+async function lookupHexInStaticDb(reg) {
+  if (typeof DecompressionStream === 'undefined') return null;
+  const candidates = new Set(regCandidates(reg));
+  setStatus('Consultation de la base mondiale des avions (peut prendre quelques secondes)…', 'info');
+  let res;
+  try {
+    res = await fetchWithTimeout(TAR1090_DB_URL, {}, 60000);
+  } catch {
+    return null;
+  }
+  if (!res.ok || !res.body) return null;
+  try {
+    const reader = res.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let hexIdx = -1;
+    let regIdx = -1;
+    let headerDone = false;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        if (!headerDone) {
+          const head = line.split(',').map((h) => h.trim().toLowerCase());
+          hexIdx = head.findIndex((h) => h === 'mode_s' || h === 'icao24' || h === 'hex');
+          regIdx = head.findIndex((h) => h === 'r' || h === 'registration');
+          if (hexIdx < 0 || regIdx < 0) return null;
+          headerDone = true;
+          continue;
+        }
+        const cols = line.split(',');
+        const rowReg = (cols[regIdx] || '').trim().toUpperCase();
+        if (candidates.has(rowReg)) {
+          const hex = normalizeHex(cols[hexIdx]);
+          if (hex.length === 6) {
+            cacheRegHex(reg, hex);
+            return { hex, registration: rowReg };
+          }
+        }
+      }
+    }
+  } catch {
+    return null;
   }
   return null;
 }
