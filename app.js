@@ -261,6 +261,11 @@ async function lookupHexByRegistration(reg) {
     }
   }
   for (const candidate of regCandidates(reg)) {
+    const viaFunction = await fetchHexdbRegistration(candidate, 'hexdb-serveur', '/.netlify/functions/hexdb?reg=' + encodeURIComponent(candidate));
+    if (viaFunction) {
+      cacheRegHex(reg, normalizeHex(viaFunction.hex));
+      return { hex: normalizeHex(viaFunction.hex), registration: viaFunction.registration || candidate };
+    }
     const direct = await fetchHexdbRegistration(candidate, 'hexdb');
     if (direct) {
       cacheRegHex(reg, normalizeHex(direct.hex));
@@ -417,20 +422,32 @@ async function lookupHexByLiveCallsign(callsigns) {
   return null;
 }
 
+let traceDiag = [];
+
 async function fetchAdsbLolTrace(hex) {
-  const url = ADSBLOL_TRACE_URL + encodeURIComponent(String(hex).toLowerCase().replace(/[^0-9a-f]/g, ''));
-  let res;
-  try {
-    res = await fetchWithTimeout(url, {});
-  } catch {
-    return null;
+  traceDiag = [];
+  const clean = String(hex).toLowerCase().replace(/[^0-9a-f]/g, '');
+  for (const base of ['/.netlify/functions/trace?hex=', ADSBLOL_TRACE_URL]) {
+    let res;
+    try {
+      res = await fetchWithTimeout(base + encodeURIComponent(clean), {}, 30000);
+    } catch {
+      traceDiag.push('reseau');
+      continue;
+    }
+    if (!res.ok) {
+      traceDiag.push('http' + res.status);
+      continue;
+    }
+    try {
+      const data = await res.json();
+      traceDiag.push('ok');
+      return data;
+    } catch {
+      traceDiag.push('reponse-invalide');
+    }
   }
-  if (!res.ok) return null;
-  try {
-    return await res.json();
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 function parseAdsbLolPoints(data) {
@@ -615,7 +632,7 @@ async function handleSearch(event) {
     const data = await fetchAdsbLolTrace(meta.hex);
     const points = parseAdsbLolPoints(data);
     if (!points.length) {
-      setStatus('Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol.', 'error');
+      setStatus('Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol. (code ' + String(meta.hex).toUpperCase() + ' · ' + traceDiag.join(', ') + ')', 'error');
       return;
     }
     const legs = segmentLegs(points);
