@@ -1,6 +1,6 @@
 # Carnet de vol — Traces GPS
 
-Une petite application web sans backend : vous saisissez la **date** et le **numéro de vol** d'un vol de votre carnet, elle télécharge la **trace GPS** du vol (données ADS-B publiques) et l'affiche sur une carte. Toutes les traces enregistrées se superposent en **carte de chaleur**.
+Une petite application web sans backend : vous saisissez la **date** et le(s) **numéro(s) de vol** (plusieurs possibles, séparés par des virgules) de votre carnet, elle télécharge la **trace GPS** du vol (données ADS-B publiques) et l'affiche sur une carte. Toutes les traces enregistrées se superposent en **carte de chaleur**.
 
 ## Utilisation
 
