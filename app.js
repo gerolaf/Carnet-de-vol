@@ -231,7 +231,10 @@ function regCandidates(reg) {
     .filter((v, i, arr) => v && arr.indexOf(v) === i);
 }
 
+let hexDiag = [];
+
 async function lookupHexByRegistration(reg) {
+  hexDiag = [];
   const map = getRegHexMap();
   const cached = map[reg.trim().toUpperCase()];
   if (cached && normalizeHex(cached).length === 6) {
@@ -240,7 +243,10 @@ async function lookupHexByRegistration(reg) {
   for (const candidate of regCandidates(reg)) {
     try {
       const res = await fetchWithTimeout(ADSBDB_REGISTRATION_URL + encodeURIComponent(candidate), {});
-      if (!res.ok) continue;
+      if (!res.ok) {
+        hexDiag.push('adsbdb-http' + res.status);
+        continue;
+      }
       const data = await res.json();
       const r = data && data.response;
       const hex = r ? normalizeHex(r.mode_s) : '';
@@ -248,14 +254,19 @@ async function lookupHexByRegistration(reg) {
         cacheRegHex(reg, hex);
         return { hex, registration: r.registration || candidate };
       }
+      hexDiag.push('adsbdb-sans-hex');
     } catch {
+      hexDiag.push('adsbdb-reseau');
       continue;
     }
   }
   for (const candidate of regCandidates(reg)) {
     try {
       const res = await fetchWithTimeout(HEXDB_REGISTRATION_URL + encodeURIComponent(candidate), {});
-      if (!res.ok) continue;
+      if (!res.ok) {
+        hexDiag.push('hexdb-http' + res.status);
+        continue;
+      }
       const data = await res.json();
       const results = Array.isArray(data && data.results) ? data.results : [];
       const hit = results.find((a) => a && normalizeHex(a.hex).length === 6);
@@ -263,7 +274,9 @@ async function lookupHexByRegistration(reg) {
         cacheRegHex(reg, normalizeHex(hit.hex));
         return { hex: normalizeHex(hit.hex), registration: hit.registration || candidate };
       }
+      hexDiag.push('hexdb-absent');
     } catch {
+      hexDiag.push('hexdb-bloque');
       continue;
     }
   }
@@ -271,23 +284,30 @@ async function lookupHexByRegistration(reg) {
 }
 
 async function lookupHexInStaticDb(reg) {
-  if (typeof DecompressionStream === 'undefined') return null;
+  if (typeof DecompressionStream === 'undefined') {
+    hexDiag.push('base-non-supportee');
+    return null;
+  }
   const candidates = new Set(regCandidates(reg));
   setStatus('Consultation de la base mondiale des avions (peut prendre quelques secondes)…', 'info');
   let res;
   try {
-    res = await fetchWithTimeout(TAR1090_DB_URL, {}, 60000);
+    res = await fetchWithTimeout(TAR1090_DB_URL, {}, 120000);
   } catch {
+    hexDiag.push('base-reseau');
     return null;
   }
-  if (!res.ok || !res.body) return null;
+  if (!res.ok || !res.body) {
+    hexDiag.push('base-http' + res.status);
+    return null;
+  }
   try {
     const reader = res.body.pipeThrough(new DecompressionStream('gzip')).getReader();
     const decoder = new TextDecoder();
     let buf = '';
-    let hexIdx = -1;
-    let regIdx = -1;
-    let headerDone = false;
+    let hexIdx = 0;
+    let regIdx = 1;
+    let linesRead = 0;
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) break;
@@ -296,26 +316,31 @@ async function lookupHexInStaticDb(reg) {
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
-        if (!headerDone) {
+        if (linesRead === 0) {
           const head = line.split(',').map((h) => h.trim().toLowerCase());
-          hexIdx = head.findIndex((h) => h === 'mode_s' || h === 'icao24' || h === 'hex');
-          regIdx = head.findIndex((h) => h === 'r' || h === 'registration');
-          if (hexIdx < 0 || regIdx < 0) return null;
-          headerDone = true;
-          continue;
-        }
-        const cols = line.split(',');
-        const rowReg = (cols[regIdx] || '').trim().toUpperCase();
-        if (candidates.has(rowReg)) {
-          const hex = normalizeHex(cols[hexIdx]);
-          if (hex.length === 6) {
-            cacheRegHex(reg, hex);
-            return { hex, registration: rowReg };
+          const hexCol = head.findIndex((h) => h === 'mode_s' || h === 'icao24' || h === 'hex');
+          const regCol = head.findIndex((h) => h === 'r' || h === 'registration');
+          if (hexCol >= 0 && regCol >= 0) {
+            hexIdx = hexCol;
+            regIdx = regCol;
+            linesRead = 1;
+            continue;
           }
+        }
+        linesRead += 1;
+        const cols = line.split(',');
+        const rowHex = normalizeHex(cols[hexIdx]);
+        const rowReg = (cols[regIdx] || '').trim().toUpperCase();
+        if (rowHex.length === 6 && candidates.has(rowReg)) {
+          cacheRegHex(reg, rowHex);
+          hexDiag.push('base-trouve');
+          return { hex: rowHex, registration: rowReg };
         }
       }
     }
+    hexDiag.push('base-absent-' + linesRead + 'lignes');
   } catch {
+    hexDiag.push('base-lecture');
     return null;
   }
   return null;
@@ -323,7 +348,7 @@ async function lookupHexInStaticDb(reg) {
 
 async function lookupHexByLiveReg(reg) {
   for (const candidate of regCandidates(reg)) {
-    for (const base of ['https://api.adsb.lol/v2/reg/', 'https://api.airplanes.live/v2/reg/']) {
+    for (const base of ['https://api.adsb.lol/v2/reg/', 'https://api.adsb.fi/v2/reg/', 'https://api.airplanes.live/v2/reg/']) {
       try {
         const res = await fetchWithTimeout(base + encodeURIComponent(candidate), {});
         if (!res.ok) continue;
@@ -553,7 +578,7 @@ async function handleSearch(event) {
     }
     if (!meta.hex) {
       if (regInput) {
-        setStatus('Avion introuvable pour l\'instant : l\'avion n\'emet plus et son immatriculation n\'est pas dans la base. Reessayez juste apres l\'atterrissage de votre prochain vol : il sera identifie automatiquement.', 'error');
+        setStatus('Avion introuvable pour l\'instant : l\'avion n\'emet plus et son immatriculation n\'est pas dans la base. Reessayez juste apres l\'atterrissage de votre prochain vol : il sera identifie automatiquement. (detail : ' + hexDiag.join(', ') + ')', 'error');
       } else {
         setStatus('Impossible d\'identifier l\'avion pour ce numéro. Ajoutez son immatriculation (elle sera mémorisée), ou réessayez juste après l\'atterrissage : l\'avion est alors identifié automatiquement.', 'error');
       }
