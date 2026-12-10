@@ -523,11 +523,39 @@ async function saveLegAsFlight(leg, meta) {
   setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + record.path.length + ' points GPS).', 'success');
 }
 
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (x) => x * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * 6371 * Math.asin(Math.sqrt(s));
+}
+
+function legNear(leg, lat, lon, position) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const p = position === 'start' ? leg.points[0] : leg.points[leg.points.length - 1];
+  return haversineKm(p.lat, p.lon, lat, lon) < 80;
+}
+
+function legMatchesRoute(leg, meta) {
+  return legNear(leg, meta.originLat, meta.originLon, 'start') &&
+    legNear(leg, meta.destLat, meta.destLon, 'end');
+}
+
+function legRouteLabel(leg, meta) {
+  const dep = legNear(leg, meta.originLat, meta.originLon, 'start') ? meta.depIcao
+    : (legNear(leg, meta.destLat, meta.destLon, 'start') ? meta.arrIcao : '?');
+  const arr = legNear(leg, meta.destLat, meta.destLon, 'end') ? meta.arrIcao
+    : (legNear(leg, meta.originLat, meta.originLon, 'end') ? meta.depIcao : '?');
+  return toIataOrIcao(dep) + ' → ' + toIataOrIcao(arr);
+}
+
 const chooserQueue = [];
 
 function openLegChooser(legs, meta, fallbackNote) {
   chooserQueue.push({ legs, meta, fallbackNote });
-  showNextChooser();
+  if (els.chooserOverlay.classList.contains('hidden')) showNextChooser();
 }
 
 function showNextChooser() {
@@ -543,7 +571,7 @@ function showNextChooser() {
   els.chooserList.innerHTML = '';
   for (const leg of next.legs) {
     const li = document.createElement('li');
-    li.textContent = formatTime(leg.start) + ' → ' + formatTime(leg.end) +
+    li.textContent = legRouteLabel(leg, next.meta) + ' · ' + formatTime(leg.start) + ' → ' + formatTime(leg.end) +
       ' · ' + leg.points.length + ' points GPS';
     li.addEventListener('click', async () => {
       els.chooserOverlay.classList.add('hidden');
@@ -663,8 +691,11 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
     const legs = segmentLegs(points);
     const dayStart = utcDayStart(dateStr);
     const dayLegs = legs.filter((leg) => leg.start >= dayStart && leg.start < dayStart + 86400);
-    if (dayLegs.length === 1) {
-      await saveLegAsFlight(dayLegs[0], meta);
+    const matchingLegs = dayLegs.filter((leg) => legMatchesRoute(leg, meta));
+    if (matchingLegs.length === 1) {
+      await saveLegAsFlight(matchingLegs[0], meta);
+    } else if (matchingLegs.length > 1) {
+      openLegChooser(matchingLegs, meta, false);
     } else if (dayLegs.length > 1) {
       openLegChooser(dayLegs, meta, false);
     } else if (legs.length) {
