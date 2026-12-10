@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <header>
@@ -21,7 +21,7 @@
     <aside>
       <form id="search-form" autocomplete="off">
         <label for="callsign">Numéro de vol</label>
-        <input id="callsign" placeholder="AF1234 ou AFR1234" required>
+        <input id="callsign" placeholder="AF1234 — plusieurs : AF1234, AF5678" required>
         <label for="date">Date du vol</label>
         <input type="date" id="date" required>
         <label for="reg">Immatriculation de l'avion (facultatif — l'app la mémorise)</label>
@@ -68,6 +68,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

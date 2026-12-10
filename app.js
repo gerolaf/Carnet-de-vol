@@ -523,19 +523,32 @@ async function saveLegAsFlight(leg, meta) {
   setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + record.path.length + ' points GPS).', 'success');
 }
 
+const chooserQueue = [];
+
 function openLegChooser(legs, meta, fallbackNote) {
-  els.chooserTitle.textContent = 'Plusieurs vols possibles';
-  els.chooserNote.textContent = fallbackNote
-    ? 'Aucun vol le ' + meta.dateStr + ' dans la trace. Voici les vols récents disponibles pour cet avion — ne choisissez que le vôtre.'
+  chooserQueue.push({ legs, meta, fallbackNote });
+  showNextChooser();
+}
+
+function showNextChooser() {
+  const next = chooserQueue.shift();
+  if (!next) {
+    els.chooserOverlay.classList.add('hidden');
+    return;
+  }
+  els.chooserTitle.textContent = 'Plusieurs vols possibles — ' + next.meta.callsignInput;
+  els.chooserNote.textContent = next.fallbackNote
+    ? 'Aucun vol le ' + next.meta.dateStr + ' dans la trace. Voici les vols récents disponibles pour cet avion — ne choisissez que le vôtre.'
     : 'Plusieurs vols trouvés pour cet avion. Choisissez celui de votre carnet.';
   els.chooserList.innerHTML = '';
-  for (const leg of legs) {
+  for (const leg of next.legs) {
     const li = document.createElement('li');
     li.textContent = formatTime(leg.start) + ' → ' + formatTime(leg.end) +
       ' · ' + leg.points.length + ' points GPS';
-    li.addEventListener('click', () => {
+    li.addEventListener('click', async () => {
       els.chooserOverlay.classList.add('hidden');
-      saveLegAsFlight(leg, meta);
+      await saveLegAsFlight(leg, next.meta);
+      showNextChooser();
     });
     els.chooserList.appendChild(li);
   }
@@ -562,13 +575,26 @@ async function lookupRoute(callsign) {
 
 async function handleSearch(event) {
   event.preventDefault();
-  const callsignInput = els.callsign.value.trim();
+  const raw = els.callsign.value.trim();
   const dateStr = els.date.value;
-  if (!callsignInput || !dateStr) return;
-  const norm = normalizeCallsign(callsignInput);
+  if (!raw || !dateStr) return;
+  const callsigns = [...new Set(raw.toUpperCase().split(/[,;\s/]+/).map((c) => c.trim()).filter(Boolean))];
+  const regInput = els.reg.value.trim();
   els.btnSearch.disabled = true;
   try {
-    setStatus('Consultation de la base des numéros de vol (adsbdb)…', 'info');
+    for (let i = 0; i < callsigns.length; i++) {
+      const prefix = callsigns.length > 1 ? 'Vol ' + (i + 1) + '/' + callsigns.length + ' (' + callsigns[i] + ') — ' : '';
+      await searchOneFlight(callsigns[i], dateStr, regInput, prefix);
+    }
+  } finally {
+    els.btnSearch.disabled = false;
+  }
+}
+
+async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
+  try {
+    const norm = normalizeCallsign(callsignInput);
+    setStatus(prefix + 'Consultation de la base des numéros de vol (adsbdb)…', 'info');
     const route = await lookupRoute(norm);
     const hexDirect = route && route.aircraft && route.aircraft.mode_s
       ? normalizeHex(route.aircraft.mode_s)
@@ -586,53 +612,52 @@ async function handleSearch(event) {
       destLat: route && route.destination ? route.destination.latitude : null,
       destLon: route && route.destination ? route.destination.longitude : null,
     };
-    const regInput = els.reg.value.trim();
     const liveCandidates = [norm];
     if (route && route.callsignIcao) liveCandidates.push(normalizeCallsign(route.callsignIcao));
 
     if (meta.hex) {
-      setStatus('Avion identifié via le numéro de vol.', 'info');
+      setStatus(prefix + 'Avion identifié via le numéro de vol.', 'info');
     }
     if (!meta.hex && regInput) {
-      setStatus('Recherche de l\'avion par immatriculation…', 'info');
+      setStatus(prefix + 'Recherche de l\'avion par immatriculation…', 'info');
       const found = await lookupHexByRegistration(regInput);
       if (found) {
         meta.hex = found.hex;
         meta.registration = found.registration;
-        setStatus('Avion identifié : ' + found.registration + '.', 'info');
+        setStatus(prefix + 'Avion identifié : ' + found.registration + '.', 'info');
       }
     }
     if (!meta.hex && regInput) {
-      setStatus('Recherche de l\'avion en direct par immatriculation…', 'info');
+      setStatus(prefix + 'Recherche de l\'avion en direct par immatriculation…', 'info');
       const found = await lookupHexByLiveReg(regInput);
       if (found) {
         meta.hex = found.hex;
         meta.registration = found.registration;
-        setStatus('Avion identifié en direct : ' + found.registration + '.', 'info');
+        setStatus(prefix + 'Avion identifié en direct : ' + found.registration + '.', 'info');
       }
     }
     if (!meta.hex) {
-      setStatus('Recherche de l\'avion en vol (données en direct)…', 'info');
+      setStatus(prefix + 'Recherche de l\'avion en vol (données en direct)…', 'info');
       const found = await lookupHexByLiveCallsign(liveCandidates);
       if (found) {
         meta.hex = found.hex;
         if (found.registration) meta.registration = found.registration;
-        setStatus('Avion identifié en direct : ' + (found.registration || meta.hex.toUpperCase()) + '.', 'info');
+        setStatus(prefix + 'Avion identifié en direct : ' + (found.registration || meta.hex.toUpperCase()) + '.', 'info');
       }
     }
     if (!meta.hex) {
       if (regInput) {
-        setStatus('Avion introuvable pour l\'instant : l\'avion n\'emet plus et son immatriculation n\'est pas dans la base. Reessayez juste apres l\'atterrissage de votre prochain vol : il sera identifie automatiquement. (detail : ' + hexDiag.join(', ') + ')', 'error');
+        setStatus(prefix + 'Avion introuvable pour l\'instant : l\'avion n\'emet plus et son immatriculation n\'est pas dans la base. Reessayez juste apres l\'atterrissage de votre prochain vol : il sera identifie automatiquement. (detail : ' + hexDiag.join(', ') + ')', 'error');
       } else {
-        setStatus('Impossible d\'identifier l\'avion pour ce numéro. Ajoutez son immatriculation (elle sera mémorisée), ou réessayez juste après l\'atterrissage : l\'avion est alors identifié automatiquement.', 'error');
+        setStatus(prefix + 'Impossible d\'identifier l\'avion pour ce numéro. Ajoutez son immatriculation (elle sera mémorisée), ou réessayez juste après l\'atterrissage : l\'avion est alors identifié automatiquement.', 'error');
       }
       return;
     }
-    setStatus('Avion ' + meta.hex.toUpperCase() + (meta.registration ? ' (' + meta.registration + ')' : '') + '. Téléchargement de la trace (adsb.lol)…', 'info');
+    setStatus(prefix + 'Avion ' + meta.hex.toUpperCase() + (meta.registration ? ' (' + meta.registration + ')' : '') + '. Téléchargement de la trace (adsb.lol)…', 'info');
     const data = await fetchAdsbLolTrace(meta.hex);
     const points = parseAdsbLolPoints(data);
     if (!points.length) {
-      setStatus('Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol. (code ' + String(meta.hex).toUpperCase() + ' · ' + traceDiag.join(', ') + ')', 'error');
+      setStatus(prefix + 'Pas de trace disponible pour cet avion. adsb.lol conserve les vols très récents : récupérez la trace le soir même ou le lendemain du vol. (code ' + String(meta.hex).toUpperCase() + ' · ' + traceDiag.join(', ') + ')', 'error');
       return;
     }
     const legs = segmentLegs(points);
@@ -645,12 +670,10 @@ async function handleSearch(event) {
     } else if (legs.length) {
       openLegChooser(legs, meta, true);
     } else {
-      setStatus('Trace disponible mais trop courte pour identifier un vol complet. Réessayez après l\'atterrissage.', 'error');
+      setStatus(prefix + 'Trace disponible mais trop courte pour identifier un vol complet. Réessayez après l\'atterrissage.', 'error');
     }
   } catch (err) {
-    setStatus(err.message || 'Erreur inattendue pendant la recherche.', 'error');
-  } finally {
-    els.btnSearch.disabled = false;
+    setStatus(prefix + (err.message || 'Erreur inattendue pendant la recherche.'), 'error');
   }
 }
 
@@ -829,6 +852,10 @@ function init() {
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
+  document.getElementById('chooser-cancel').addEventListener('click', () => {
+    els.chooserOverlay.classList.add('hidden');
+    showNextChooser();
+  });
   els.importFile.addEventListener('change', (e) => {
     if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
     e.target.value = '';
