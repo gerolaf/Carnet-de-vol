@@ -220,3 +220,9 @@ details[open] summary { margin-bottom: 0.5rem; }
   aside { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
   #map { height: 60vh; }
 }
+
+#app-version {
+  padding: 0.5rem 1rem;
+  font-size: 0.75rem;
+  color: var(--muted, #888);
+}

@@ -747,8 +747,16 @@ async function importJson(file) {
   }
 }
 
+const APP_VERSION = ((document.currentScript && document.currentScript.src.match(/v=(\d+)/)) || [])[1] || '?';
+
+function showVersion() {
+  const footer = document.getElementById('app-version');
+  if (footer) footer.textContent = 'Carnet de vol — version ' + APP_VERSION;
+}
+
 function init() {
   els.date.value = new Date().toISOString().slice(0, 10);
+  showVersion();
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
