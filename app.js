@@ -101,9 +101,11 @@ const FLIGHT_COLORS = [
 const DB_NAME = 'carnet-de-vol';
 const STORE = 'flights';
 const VISIBLE_KEY = 'carnet-de-vol.visible';
+const DELETED_KEY = 'carnet-de-vol.deleted';
 
 let flights = [];
 let visibleIds = new Set();
+let deletedIds = new Map();
 let map = null;
 let traceLayer = null;
 let heatLayer = null;
@@ -132,6 +134,7 @@ const els = {
   filterAirline: document.getElementById('filter-airline'),
   filterType: document.getElementById('filter-type'),
   btnExport: document.getElementById('btn-export'),
+  btnSync: document.getElementById('btn-sync'),
   importFile: document.getElementById('import-file'),
 };
 
@@ -200,6 +203,51 @@ async function dbDelete(id) {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+function loadDeleted() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DELETED_KEY) || '[]');
+    deletedIds = new Map(raw.filter((t) => t && t.id).map((t) => [t.id, t.at || '1970-01-01T00:00:00.000Z']));
+  } catch {
+    deletedIds = new Map();
+  }
+}
+
+function saveDeleted() {
+  localStorage.setItem(DELETED_KEY, JSON.stringify([...deletedIds].map(([id, at]) => ({ id, at }))));
+}
+
+async function syncFlights(silent) {
+  try {
+    const res = await fetch(RELAY_BASE + '/.netlify/functions/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        flights,
+        deleted: [...deletedIds].map(([id, at]) => ({ id, at })),
+      }),
+    });
+    if (!res.ok) {
+      if (silent) return;
+      throw new Error(res.status === 404
+        ? 'la synchronisation n\'est pas encore active sur le serveur (elle le sera au prochain déploiement Netlify)'
+        : 'erreur serveur ' + res.status);
+    }
+    const data = await res.json();
+    if (!data || !Array.isArray(data.flights)) throw new Error('réponse inattendue du serveur');
+    for (const t of data.deleted || []) {
+      if (!t || !t.id) continue;
+      deletedIds.set(t.id, t.at || '1970-01-01T00:00:00.000Z');
+      if (flights.some((f) => f.id === t.id)) await dbDelete(t.id);
+    }
+    saveDeleted();
+    await dbPutMany(data.flights);
+    await reloadFlights();
+    if (!silent) setStatus('Synchronisation réussie : ' + data.flights.length + ' vols dans le carnet commun.', 'success');
+  } catch (err) {
+    if (!silent) setStatus('Synchronisation impossible : ' + err.message, 'error');
+  }
 }
 
 function saveVisible() {
@@ -557,6 +605,8 @@ async function saveLegAsFlight(leg, meta) {
     setStatus('Impossible d\'enregistrer le vol localement : ' + err, 'error');
     return;
   }
+  deletedIds.delete(record.id);
+  saveDeleted();
   visibleIds.add(record.id);
   saveVisible();
   await reloadFlights();
@@ -811,6 +861,8 @@ function renderList() {
       if (!confirm('Supprimer le vol ' + f.callsign + ' du ' + f.date + ' ?')) return;
       visibleIds.delete(f.id);
       saveVisible();
+      deletedIds.set(f.id, new Date().toISOString());
+      saveDeleted();
       await dbDelete(f.id);
       await reloadFlights();
       setStatus('Vol supprimé.', 'success');
@@ -1041,6 +1093,7 @@ function init() {
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
+  els.btnSync.addEventListener('click', () => syncFlights(false));
   for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType]) {
     input.addEventListener('change', () => {
       renderList();
@@ -1066,7 +1119,8 @@ function init() {
     if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
     e.target.value = '';
   });
-  reloadFlights();
+  loadDeleted();
+  reloadFlights().then(() => syncFlights(true));
 }
 
 init();

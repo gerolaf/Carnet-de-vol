@@ -34,13 +34,14 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 3. [adsb.lol](https://www.adsb.lol/) fournit la **trace GPS** récente de cet avion — gratuitement, sans compte. L'app découpe la trace en vols : un seul vol ce jour-là → enregistré directement ; plusieurs → vous choisissez le vôtre.
 4. La trace est enregistrée dans **IndexedDB** (données locales au navigateur) et dessinée avec [Leaflet](https://leafletjs.com/). La case **Carte de chaleur** superpose tous les vols visibles.
 5. **Exporter / Importer** (JSON) pour sauvegarder ou transférer votre carnet entre appareils.
+6. **🔄 Synchroniser** : fusionne votre carnet local avec le carnet commun (stockage gratuit Netlify Blobs via `netlify/functions/sync.mjs`). La synchro tourne aussi automatiquement à l'ouverture de la page. Elle est **additive** : elle ne supprime rien du carnet commun ; une suppression est mémorisée (tombstone) pour que le vol supprimé ne revienne pas, et un vol enregistré à nouveau après suppression redevient actif.
 
 ## Limites connues
 
 - **Réservation courte des traces** : adsb.lol ne conserve les traces que pour les vols **très récents**. Récupérez chaque vol **le soir même ou le lendemain** ; les vols anciens ne sont plus disponibles.
 - **Momentez votre recherche** : l'app identifie l'avion seule quand il est encore visible des réseaux ADS-B (pendant le vol, au roulage, juste après l'atterrissage). Des heures plus tard, indiquez l'immatriculation — elle est mémorisée pour les fois suivantes.
 - **Vols avec callsign ADS-B** : la recherche suppose un vol commercial ; les vols sans transpondeur (ULM, planeurs) ne sont pas couverts — un import de fichiers GPX/KML pourrait être ajouté plus tard.
-- **Confidentialité** : l'app ne comporte pas de backend ; rien n'est envoyé nulle part sauf aux API publiques adsbdb, adsb.lol et airplanes.live. Votre carnet reste dans votre navigateur.
+- **Confidentialité** : l'app ne comporte pas de backend ; rien n'est envoyé nulle part sauf aux API publiques adsbdb, adsb.lol et airplanes.live. Votre carnet reste dans votre navigateur (sauf si vous utilisez la synchronisation, qui copie les vols vers le carnet commun hébergé sur Netlify).
 
 ## Structure
 

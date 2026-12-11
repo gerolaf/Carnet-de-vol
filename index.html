@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
   <header>
     <h1>✈️ Carnet de vol — Traces GPS</h1>
     <div class="header-actions">
+      <button id="btn-sync" type="button">🔄 Synchroniser</button>
       <button id="btn-export" type="button">Exporter</button>
       <label class="button-like" for="import-file">Importer</label>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
@@ -109,6 +110,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
