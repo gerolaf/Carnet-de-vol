@@ -849,21 +849,51 @@ function normalizeReg(value) {
   return (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+function populateFilterSelects() {
+  const defs = [
+    { el: els.filterFrom, get: (f) => (f.origin ? (f.origin.iata || f.origin.icao) : '') },
+    { el: els.filterTo, get: (f) => (f.destination ? (f.destination.iata || f.destination.icao) : '') },
+    { el: els.filterReg, get: (f) => f.registration },
+    { el: els.filterAirline, get: (f) => f.airline },
+    { el: els.filterType, get: (f) => f.aircraftType },
+  ];
+  for (const def of defs) {
+    const current = def.el.value;
+    const values = new Set();
+    for (const f of flights) {
+      const v = def.get(f);
+      if (v) values.add(v);
+    }
+    def.el.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'Tous';
+    def.el.appendChild(all);
+    for (const v of [...values].sort((a, b) => a.localeCompare(b))) {
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      def.el.appendChild(opt);
+    }
+    if ([...def.el.options].some((o) => o.value === current)) def.el.value = current;
+  }
+}
+
 function flightMatchesFilters(f) {
   const from = els.filterFrom.value.trim();
   const to = els.filterTo.value.trim();
   const dateFrom = els.filterDateFrom.value;
   const dateTo = els.filterDateTo.value;
   const reg = normalizeReg(els.filterReg.value);
-  const airline = els.filterAirline.value.trim().toLowerCase();
+  const airline = els.filterAirline.value.trim();
   if (from && !airportMatches(f.origin, from)) return false;
   if (to && !airportMatches(f.destination, to)) return false;
   if (dateFrom && f.date < dateFrom) return false;
   if (dateTo && f.date > dateTo) return false;
   if (reg && normalizeReg(f.registration) !== reg) return false;
-  if (airline && !(f.airline || '').toLowerCase().includes(airline)) return false;
+  if (airline && f.airline !== airline) return false;
   const type = els.filterType.value.trim().toUpperCase();
-  if (type && !(f.aircraftType || '').toUpperCase().includes(type)) return false;
+  if (type && (f.aircraftType || '').toUpperCase() !== type) return false;
   return true;
 }
 
@@ -960,6 +990,7 @@ function drawMap() {
 async function reloadFlights() {
   flights = (await dbAll()).sort((a, b) => (b.date + (b.firstSeen || '')).localeCompare(a.date + (a.firstSeen || '')));
   visibleIds = loadVisible();
+  populateFilterSelects();
   renderList();
   drawMap();
 }
@@ -1011,7 +1042,7 @@ function init() {
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
   for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType]) {
-    input.addEventListener('input', () => {
+    input.addEventListener('change', () => {
       renderList();
       drawMap();
     });

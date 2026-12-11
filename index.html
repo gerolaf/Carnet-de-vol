@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <header>
@@ -36,11 +36,11 @@
         <div class="filter-row">
           <div class="filter-field">
             <label for="filter-from">Depuis</label>
-            <input id="filter-from" placeholder="ORY ou LFPO">
+            <select id="filter-from"></select>
           </div>
           <div class="filter-field">
             <label for="filter-to">Vers</label>
-            <input id="filter-to" placeholder="BER ou EDDB">
+            <select id="filter-to"></select>
           </div>
         </div>
         <div class="filter-row">
@@ -56,17 +56,17 @@
         <div class="filter-row">
           <div class="filter-field">
             <label for="filter-reg">Immatriculation</label>
-            <input id="filter-reg" placeholder="F-HTVU">
+            <select id="filter-reg"></select>
           </div>
           <div class="filter-field">
             <label for="filter-airline">Compagnie</label>
-            <input id="filter-airline" placeholder="Transavia">
+            <select id="filter-airline"></select>
           </div>
         </div>
         <div class="filter-row">
           <div class="filter-field">
             <label for="filter-type">Type d'avion</label>
-            <input id="filter-type" placeholder="B738, A320…">
+            <select id="filter-type"></select>
           </div>
         </div>
         <button type="button" id="filter-reset">Tout afficher</button>
@@ -109,6 +109,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>
