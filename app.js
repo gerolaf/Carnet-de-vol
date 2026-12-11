@@ -989,12 +989,19 @@ function drawMap() {
   const heatOn = els.heatToggle.checked;
   const allPoints = [];
   const bounds = [];
+  const airports = new Map();
 
   shown.forEach((f) => {
     const i = flights.indexOf(f);
     const pts = pathPoints(f);
     allPoints.push(...pts.map((p) => [p[0], p[1], 1]));
     if (pts.length) bounds.push(...pts);
+    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place]) => {
+      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        const code = airportLabel(place);
+        if (!airports.has(code)) airports.set(code, place);
+      }
+    });
     if (!heatOn) {
       L.polyline(pts, { color: colorFor(i), weight: 3, opacity: 0.85 })
         .bindTooltip(f.callsign + ' · ' + f.date)
@@ -1045,6 +1052,14 @@ function drawMap() {
 
   if (bounds.length) {
     map.fitBounds(L.latLngBounds(bounds).pad(0.05));
+  }
+
+  for (const [code, place] of airports) {
+    L.marker([place.lat, place.lon], {
+      icon: L.divIcon({ className: 'airport-label', html: '<span>' + code + '</span>', iconSize: [0, 0] }),
+      interactive: false,
+      keyboard: false,
+    }).addTo(traceLayer);
   }
 }
 
