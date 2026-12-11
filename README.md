@@ -30,7 +30,7 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 ## Fonctionnement
 
 1. **Numéro de vol** (format IATA `AF1234` ou ICAO `AFR1234`) + **date** (+ si possible l'**immatriculation** de l'avion).
-2. [adsbdb](https://www.adsbdb.com/) identifie la route, et l'avion via l'immatriculation ; sinon recherche en direct (vols encore récents) sur adsb.lol / airplanes.live.
+2. [adsbdb](https://www.adsbdb.com/) identifie la route, et l'avion via l'immatriculation ; sinon recherche en direct (vols encore récents) sur adsb.lol / airplanes.live. Les codes aéroport sont affichés en **IATA** : code fourni par adsbdb d'abord, puis table interne, puis [OurAirports](https://dusercontent.com/ourairports/) (base mondiale du domaine public, téléchargée une fois et mise en cache dans le navigateur).
 3. [adsb.lol](https://www.adsb.lol/) fournit la **trace GPS** récente de cet avion — gratuitement, sans compte. L'app découpe la trace en vols : un seul vol ce jour-là → enregistré directement ; plusieurs → vous choisissez le vôtre.
 4. La trace est enregistrée dans **IndexedDB** (données locales au navigateur) et dessinée avec [Leaflet](https://leafletjs.com/). La case **Carte de chaleur** superpose tous les vols visibles.
 5. **Exporter / Importer** (JSON) pour sauvegarder ou transférer votre carnet entre appareils.

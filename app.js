@@ -61,7 +61,7 @@ const AIRPORTS = [
   { icao: 'DABB', iata: 'AAE', name: 'Annaba-Rabah Bitat' },
   { icao: 'DAAE', iata: 'BJA', name: 'Béjaïa-Soummam' },
   { icao: 'DTTA', iata: 'TUN', name: 'Tunis-Carthage' },
-  { icao: 'GMMX', iata: 'MEN', name: 'Marrakech-Ménara' },
+  { icao: 'GMMX', iata: 'RAK', name: 'Marrakech-Ménara' },
   { icao: 'GMTT', iata: 'TNG', name: 'Tanger-Ibn Battouta' },
   { icao: 'GMAD', iata: 'AGA', name: 'Agadir-Al Massira' },
   { icao: 'GCLP', iata: 'LPA', name: 'Grande Canarie' },
@@ -160,7 +160,75 @@ function normalizeCallsign(value) {
 function toIataOrIcao(code) {
   const c = (code || '').trim().toUpperCase();
   const a = airportByIcao.get(c) || airportByIata.get(c);
-  return a && a.iata ? a.iata : c;
+  if (a && a.iata) return a.iata;
+  if (iataDb && c.length === 4 && iataDb[c]) return iataDb[c];
+  return c;
+}
+
+const IATA_DB_URL = 'https://davidmegginson.github.io/ourairports-data/airports.csv';
+const IATA_DB_KEY = 'carnet-de-vol.iata-db';
+const IATA_DB_VERSION = '1';
+let iataDb = null;
+let iataDbPromise = null;
+
+function parseIataRows(text) {
+  const map = {};
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  const endField = () => { row.push(field); field = ''; };
+  const endRow = () => {
+    endField();
+    if (row.length > 13) {
+      const iata = row[13].trim().toUpperCase();
+      if (/^[A-Z0-9]{3}$/.test(iata)) {
+        const ident = row[1].trim().toUpperCase();
+        const gps = row[12].trim().toUpperCase();
+        if (/^[A-Z0-9]{4}$/.test(ident)) map[ident] = iata;
+        if (/^[A-Z0-9]{4}$/.test(gps)) map[gps] = iata;
+      }
+    }
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ',') endField();
+    else if (ch === '\n') endRow();
+    else if (ch !== '\r') field += ch;
+  }
+  if (field || row.length) endRow();
+  return map;
+}
+
+function loadIataDb() {
+  if (iataDbPromise) return iataDbPromise;
+  iataDbPromise = (async () => {
+    try {
+      const cached = JSON.parse(localStorage.getItem(IATA_DB_KEY) || 'null');
+      if (cached && cached.version === IATA_DB_VERSION && cached.map) {
+        iataDb = cached.map;
+        return;
+      }
+    } catch {}
+    try {
+      const res = await fetchWithTimeout(IATA_DB_URL, {}, 30000);
+      if (!res.ok) return;
+      const map = parseIataRows(await res.text());
+      if (Object.keys(map).length > 1000) {
+        iataDb = map;
+        try {
+          localStorage.setItem(IATA_DB_KEY, JSON.stringify({ version: IATA_DB_VERSION, map }));
+        } catch {}
+      }
+    } catch {}
+  })();
+  return iataDbPromise;
 }
 
 function airportLabel(place) {
@@ -169,7 +237,12 @@ function airportLabel(place) {
   const icao = place.icao || '';
   if (iata.length === 3) return iata.toUpperCase();
   const a = airportByIcao.get(icao.toUpperCase()) || airportByIata.get(iata.toUpperCase());
-  return (a && a.iata) || iata || icao || '?';
+  if (a && a.iata) return a.iata;
+  if (iataDb) {
+    if (icao.length === 4 && iataDb[icao.toUpperCase()]) return iataDb[icao.toUpperCase()];
+    if (iata.length === 4 && iataDb[iata.toUpperCase()]) return iataDb[iata.toUpperCase()];
+  }
+  return iata || icao || '?';
 }
 
 function formatTime(unixSeconds) {
@@ -1157,6 +1230,12 @@ function init() {
   });
   loadDeleted();
   reloadFlights().then(() => syncFlights(true));
+  loadIataDb().then(() => {
+    if (iataDb) {
+      renderList();
+      drawMap();
+    }
+  });
 }
 
 init();
