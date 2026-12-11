@@ -908,6 +908,19 @@ function drawMap() {
       L.polyline(pts, { color: colorFor(i), weight: 3, opacity: 0.85 })
         .bindTooltip(f.callsign + ' · ' + f.date)
         .addTo(traceLayer);
+      if (pts.length) {
+        [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([place, pt]) => {
+          if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) &&
+              haversineKm(place.lat, place.lon, pt[0], pt[1]) > 2) {
+            L.polyline([[place.lat, place.lon], pt], {
+              color: '#8a8a8a',
+              weight: 2,
+              dashArray: '6 8',
+              opacity: 0.8,
+            }).addTo(traceLayer);
+          }
+        });
+      }
       [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
           L.circleMarker([place.lat, place.lon], {
