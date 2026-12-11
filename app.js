@@ -153,6 +153,15 @@ function toIataOrIcao(code) {
   return a && a.iata ? a.iata : c;
 }
 
+function airportLabel(place) {
+  if (!place) return '?';
+  const iata = place.iata || '';
+  const icao = place.icao || '';
+  if (iata.length === 3) return iata.toUpperCase();
+  const a = airportByIcao.get(icao.toUpperCase()) || airportByIata.get(iata.toUpperCase());
+  return (a && a.iata) || iata || icao || '?';
+}
+
 function formatTime(unixSeconds) {
   if (!unixSeconds) return '?';
   return new Date(unixSeconds * 1000).toISOString().slice(11, 16) + ' UTC';
@@ -610,7 +619,7 @@ async function saveLegAsFlight(leg, meta) {
   visibleIds.add(record.id);
   saveVisible();
   await reloadFlights();
-  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré : ' + record.origin.iata + ' → ' + record.destination.iata + ', ' + Math.round((record.lastSeen - record.firstSeen) / 60) + ' minutes de vol.', 'success');
+  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré : ' + airportLabel(record.origin) + ' → ' + airportLabel(record.destination) + ', ' + Math.round((record.lastSeen - record.firstSeen) / 60) + ' minutes de vol.', 'success');
 }
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -831,8 +840,8 @@ function renderList() {
     title.textContent = f.callsign + ' — ' + f.date + ', ' + formatTime(f.firstSeen);
     const route = document.createElement('div');
     route.className = 'route';
-    const from = f.origin && (f.origin.iata || f.origin.icao) || '?';
-    const to = f.destination && (f.destination.iata || f.destination.icao) || '?';
+    const from = airportLabel(f.origin);
+    const to = airportLabel(f.destination);
     const nm = distanceNm(pathPoints(f));
     const duration = formatDuration((f.lastSeen || 0) - (f.firstSeen || 0));
     const details = [nm + ' NM', duration, f.registration, f.aircraftType, f.airline]
@@ -894,7 +903,7 @@ function distanceNm(coords) {
 function airportMatches(flightPlace, input) {
   if (!flightPlace) return false;
   const code = input.trim().toUpperCase();
-  return flightPlace.icao === code || flightPlace.iata === code;
+  return flightPlace.icao === code || flightPlace.iata === code || airportLabel(flightPlace) === code;
 }
 
 function normalizeReg(value) {
@@ -903,8 +912,8 @@ function normalizeReg(value) {
 
 function populateFilterSelects() {
   const defs = [
-    { el: els.filterFrom, get: (f) => (f.origin ? (f.origin.iata || f.origin.icao) : '') },
-    { el: els.filterTo, get: (f) => (f.destination ? (f.destination.iata || f.destination.icao) : '') },
+    { el: els.filterFrom, get: (f) => (f.origin ? airportLabel(f.origin) : '') },
+    { el: els.filterTo, get: (f) => (f.destination ? airportLabel(f.destination) : '') },
     { el: els.filterReg, get: (f) => f.registration },
     { el: els.filterAirline, get: (f) => f.airline },
     { el: els.filterType, get: (f) => f.aircraftType },
@@ -1009,7 +1018,7 @@ function drawMap() {
             radius: 5,
             color: colorFor(i),
             fillOpacity: 0.9,
-          }).bindTooltip(label + ' ' + (place.iata || place.icao)).addTo(traceLayer);
+          }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
         }
       });
     }
