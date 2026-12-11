@@ -155,6 +155,12 @@ function formatTime(unixSeconds) {
   return new Date(unixSeconds * 1000).toISOString().slice(11, 16) + ' UTC';
 }
 
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '?';
+  const minutes = Math.round(seconds / 60);
+  return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0');
+}
+
 function openDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
@@ -554,7 +560,7 @@ async function saveLegAsFlight(leg, meta) {
   visibleIds.add(record.id);
   saveVisible();
   await reloadFlights();
-  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré (' + record.path.length + ' points GPS).', 'success');
+  setStatus('Vol ' + record.callsign + ' du ' + record.date + ' enregistré : ' + record.origin.iata + ' → ' + record.destination.iata + ', ' + Math.round((record.lastSeen - record.firstSeen) / 60) + ' minutes de vol.', 'success');
 }
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -606,7 +612,7 @@ function showNextChooser() {
   for (const leg of next.legs) {
     const li = document.createElement('li');
     li.textContent = legRouteLabel(leg, next.meta) + ' · ' + formatTime(leg.start) + ' → ' + formatTime(leg.end) +
-      ' · ' + leg.points.length + ' points GPS';
+      ' · ' + formatDuration(leg.end - leg.start) + ' · ' + distanceNm(leg.points.map((p) => [p.lat, p.lon])) + ' NM';
     li.addEventListener('click', async () => {
       els.chooserOverlay.classList.add('hidden');
       await saveLegAsFlight(leg, next.meta);
@@ -777,8 +783,11 @@ function renderList() {
     route.className = 'route';
     const from = f.origin && (f.origin.iata || f.origin.icao) || '?';
     const to = f.destination && (f.destination.iata || f.destination.icao) || '?';
-    const details = [f.registration, f.aircraftType, f.airline].filter(Boolean).join(' · ');
-    route.textContent = from + ' → ' + to + ' · ' + f.path.length + ' points' + (details ? ' · ' + details : '');
+    const nm = distanceNm(pathPoints(f));
+    const duration = formatDuration((f.lastSeen || 0) - (f.firstSeen || 0));
+    const details = [nm + ' NM', duration, f.registration, f.aircraftType, f.airline]
+      .filter(Boolean).join(' · ');
+    route.textContent = from + ' → ' + to + (details ? ' · ' + details : '');
     info.appendChild(title);
     info.appendChild(route);
 
@@ -820,6 +829,14 @@ function pathPoints(flight) {
   return flight.path
     .filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]))
     .map((p) => [p[1], p[2]]);
+}
+
+function distanceNm(coords) {
+  let km = 0;
+  for (let i = 1; i < coords.length; i++) {
+    km += haversineKm(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+  }
+  return Math.round(km / 1.852);
 }
 
 function airportMatches(flightPlace, input) {
