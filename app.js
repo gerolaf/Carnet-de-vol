@@ -1061,6 +1061,9 @@ function initMap() {
   L.control.layers({ 'Plan': plan, 'Satellite': satellite }, {}, { position: 'topright' }).addTo(map);
   traceLayer = L.layerGroup().addTo(map);
   els.heatToggle.addEventListener('change', drawMap);
+  const invalidate = () => { if (map) map.invalidateSize(); };
+  window.addEventListener('resize', invalidate);
+  window.addEventListener('orientationchange', () => setTimeout(invalidate, 300));
 }
 
 function drawMap() {
@@ -1088,7 +1091,7 @@ function drawMap() {
       }
     });
     if (!heatOn) {
-      L.polyline(pts, { color: colorFor(i), weight: 3, opacity: 0.85 })
+      L.polyline(pts, { color: colorFor(i), weight: 2, opacity: 0.9 })
         .bindTooltip(f.callsign + ' · ' + f.date)
         .addTo(traceLayer);
       if (pts.length) {
@@ -1097,7 +1100,7 @@ function drawMap() {
               haversineKm(place.lat, place.lon, pt[0], pt[1]) > 2) {
             L.polyline([[place.lat, place.lon], pt], {
               color: '#8a8a8a',
-              weight: 2,
+              weight: 1.5,
               dashArray: '6 8',
               opacity: 0.8,
             }).addTo(traceLayer);
@@ -1107,7 +1110,7 @@ function drawMap() {
       [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
           L.circleMarker([place.lat, place.lon], {
-            radius: 5,
+            radius: 4,
             color: colorFor(i),
             fillOpacity: 0.9,
           }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
