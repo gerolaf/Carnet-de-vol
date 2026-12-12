@@ -103,10 +103,6 @@ const AIRPORTS = [
 
 const airportByIcao = new Map(AIRPORTS.map((a) => [a.icao, a]));
 const airportByIata = new Map(AIRPORTS.filter((a) => a.iata).map((a) => [a.iata, a]));
-const FLIGHT_COLORS = [
-  '#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4',
-  '#008080', '#9a6324', '#800000', '#000075', '#0a85d1',
-];
 
 const DB_NAME = 'carnet-de-vol';
 const STORE = 'flights';
@@ -119,6 +115,7 @@ let deletedIds = new Map();
 let map = null;
 let traceLayer = null;
 let heatLayer = null;
+let legendEl = null;
 
 const els = {
   form: document.getElementById('search-form'),
@@ -899,8 +896,47 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
   }
 }
 
-function colorFor(index) {
-  return FLIGHT_COLORS[index % FLIGHT_COLORS.length];
+const ALLER_LIGHT = [120, 170, 220];
+const ALLER_DARK = [20, 50, 110];
+const RETOUR_LIGHT = [230, 130, 130];
+const RETOUR_DARK = [130, 20, 20];
+
+function lerpColor(a, b, t) {
+  return 'rgb(' + a.map((c, i) => Math.round(c + (b[i] - c) * t)).join(',') + ')';
+}
+
+function homeBase() {
+  const counts = new Map();
+  for (const f of flights) {
+    const code = f.origin && airportLabel(f.origin);
+    if (code && code !== '?') counts.set(code, (counts.get(code) || 0) + 1);
+  }
+  let best = null;
+  let bestN = 0;
+  for (const [code, n] of counts) {
+    if (n > bestN) {
+      best = code;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
+function traceColor(f) {
+  const base = homeBase();
+  const from = f.origin && airportLabel(f.origin);
+  const to = f.destination && airportLabel(f.destination);
+  let aller;
+  if (base && from === base) aller = true;
+  else if (base && to === base) aller = false;
+  else {
+    const digits = String(f.callsignIcao || f.callsign || '').replace(/\D/g, '');
+    const n = parseInt(digits, 10);
+    aller = Number.isFinite(n) ? n % 2 === 0 : true;
+  }
+  const minutes = ((f.lastSeen || 0) - (f.firstSeen || 0)) / 60;
+  const t = Math.max(0, Math.min(1, (minutes - 20) / 220));
+  return lerpColor(aller ? ALLER_LIGHT : RETOUR_LIGHT, aller ? ALLER_DARK : RETOUR_DARK, t);
 }
 
 function renderList() {
@@ -910,14 +946,14 @@ function renderList() {
     ? (matching.length === flights.length ? '(' + flights.length + ')' : '(' + matching.length + ' / ' + flights.length + ')')
     : '';
   els.empty.classList.toggle('hidden', flights.length > 0);
-  flights.forEach((f, i) => {
+  flights.forEach((f) => {
     const li = document.createElement('li');
     li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
     if (!flightMatchesFilters(f)) li.className += ' filtered-out';
 
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = colorFor(i);
+    dot.style.background = traceColor(f);
 
     const info = document.createElement('div');
     info.className = 'flight-info';
@@ -1060,6 +1096,19 @@ function initMap() {
   plan.addTo(map);
   L.control.layers({ 'Plan': plan, 'Satellite': satellite }, {}, { position: 'topright' }).addTo(map);
   traceLayer = L.layerGroup().addTo(map);
+  const LegendControl = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+      const div = L.DomUtil.create('div', 'map-legend');
+      div.title = 'Bleu = aller (au départ de votre aéroport principal), rouge = retour. Plus la couleur est foncée, plus le vol est long.';
+      div.innerHTML = '<span><i style="background:' + lerpColor(ALLER_LIGHT, ALLER_DARK, 0.5) + '"></i>Aller</span>'
+        + '<span><i style="background:' + lerpColor(RETOUR_LIGHT, RETOUR_DARK, 0.5) + '"></i>Retour</span>'
+        + '<em>foncé = vol plus long</em>';
+      legendEl = div;
+      return div;
+    },
+  });
+  new LegendControl().addTo(map);
   els.heatToggle.addEventListener('change', drawMap);
   const invalidate = () => { if (map) map.invalidateSize(); };
   window.addEventListener('resize', invalidate);
@@ -1075,12 +1124,12 @@ function drawMap() {
 
   const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
+  if (legendEl) legendEl.style.display = heatOn ? 'none' : '';
   const allPoints = [];
   const bounds = [];
   const airports = new Map();
 
   shown.forEach((f) => {
-    const i = flights.indexOf(f);
     const pts = pathPoints(f);
     allPoints.push(...pts.map((p) => [p[0], p[1], 1]));
     if (pts.length) bounds.push(...pts);
@@ -1091,7 +1140,7 @@ function drawMap() {
       }
     });
     if (!heatOn) {
-      L.polyline(pts, { color: colorFor(i), weight: 2, opacity: 0.9 })
+      L.polyline(pts, { color: traceColor(f), weight: 2, opacity: 0.9 })
         .bindTooltip(f.callsign + ' · ' + f.date)
         .addTo(traceLayer);
       if (pts.length) {
@@ -1111,7 +1160,7 @@ function drawMap() {
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
           L.circleMarker([place.lat, place.lon], {
             radius: 4,
-            color: colorFor(i),
+            color: traceColor(f),
             fillOpacity: 0.9,
           }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
         }
