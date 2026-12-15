@@ -4,7 +4,7 @@ const SHELL = [
   './index.html',
   './app.js?v=31',
   './style.css?v=31',
-  './manifest.webmanifest',
+  './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
