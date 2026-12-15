@@ -227,6 +227,14 @@ details[open] summary { margin-bottom: 0.5rem; }
   color: var(--muted, #888);
 }
 
+#backup-reminder {
+  background: #fff7e6;
+  border-bottom: 1px solid #f0d9a8;
+  color: #7a5c17;
+  padding: 0.45rem 1rem;
+  font-size: 0.85rem;
+}
+
 .filters {
   border-top: 1px solid var(--border);
   padding: 0.6rem 1rem;

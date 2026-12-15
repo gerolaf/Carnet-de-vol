@@ -108,6 +108,8 @@ const DB_NAME = 'carnet-de-vol';
 const STORE = 'flights';
 const VISIBLE_KEY = 'carnet-de-vol.visible';
 const DELETED_KEY = 'carnet-de-vol.deleted';
+const LAST_EXPORT_KEY = 'carnet-de-vol.lastExport';
+const BACKUP_DAYS = 7;
 
 let flights = [];
 let visibleIds = new Set();
@@ -148,6 +150,19 @@ const els = {
 function setStatus(message, kind = 'info') {
   els.status.textContent = message || '';
   els.status.className = kind;
+}
+
+function updateBackupReminder() {
+  const el = document.getElementById('backup-reminder');
+  if (!el) return;
+  const last = Number(localStorage.getItem(LAST_EXPORT_KEY) || 0);
+  const due = flights.length > 0 && (!last || Date.now() - last > BACKUP_DAYS * 86400000);
+  el.classList.toggle('hidden', !due);
+  if (due) {
+    el.textContent = last
+      ? '💡 Dernière sauvegarde il y a plus d\'une semaine : appuyez sur « Exporter » pour mettre à jour votre fichier de sécurité.'
+      : '💡 Pensez à appuyer sur « Exporter » : ce fichier est la sauvegarde de sécurité de votre carnet.';
+  }
 }
 
 function normalizeCallsign(value) {
@@ -1206,6 +1221,7 @@ async function reloadFlights() {
   populateFilterSelects();
   renderList();
   drawMap();
+  updateBackupReminder();
 }
 
 function exportJson() {
@@ -1222,6 +1238,8 @@ function exportJson() {
   a.download = 'carnet-de-vol.json';
   a.click();
   URL.revokeObjectURL(url);
+  localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+  updateBackupReminder();
   setStatus('Carnet exporté (' + flights.length + ' vols).', 'success');
 }
 
