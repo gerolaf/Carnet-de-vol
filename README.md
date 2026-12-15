@@ -36,6 +36,10 @@ puis ouvrez http://localhost:8000 (un serveur est nécessaire pour IndexedDB et 
 5. **Exporter / Importer** (JSON) pour sauvegarder ou transférer votre carnet entre appareils.
 6. **🔄 Synchroniser** : fusionne votre carnet local avec le carnet commun (stockage gratuit Netlify Blobs via `netlify/functions/sync.mjs`). La synchro tourne aussi automatiquement à l'ouverture de la page. Elle est **additive** : elle ne supprime rien du carnet commun ; une suppression est mémorisée (tombstone) pour que le vol supprimé ne revienne pas, et un vol enregistré à nouveau après suppression redevient actif.
 
+## Installer comme application (PWA)
+
+Sur Android (Chrome : « Installer l'application » ou l'invite automatique) comme sur iPad (Safari : Partager → Sur l'écran d'accueil), le site s'installe comme une vraie app : icône, plein écran, et interface disponible hors réseau (les cartes, elles, nécessitent internet). Le service worker `sw.js` mémorise l'interface ; **à chaque montée de version (`?v=N` dans `index.html`), mettre à jour `CACHE` et les URLs de `SHELL` dans `sw.js`**.
+
 ## Limites connues
 
 - **Réservation courte des traces** : adsb.lol ne conserve les traces que pour les vols **très récents**. Récupérez chaque vol **le soir même ou le lendemain** ; les vols anciens ne sont plus disponibles.
