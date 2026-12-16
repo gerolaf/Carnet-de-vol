@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
   <header>
@@ -84,6 +84,16 @@
           <label class="heat-toggle"><input type="checkbox" id="heat-toggle"> Carte de chaleur</label>
           <label class="heat-toggle"><input type="checkbox" id="toggle-3d"> Vue 3D</label>
         </div>
+        <div class="sort-row">
+          <label for="sort-key">Trier par</label>
+          <select id="sort-key">
+            <option value="date">Date</option>
+            <option value="nm">Distance</option>
+            <option value="duration">Durée</option>
+            <option value="speed">Vitesse</option>
+          </select>
+          <button type="button" id="sort-dir" title="Inverser l'ordre">↓ décroissant</button>
+        </div>
         <ul id="flight-list"></ul>
         <p id="empty-message" class="empty hidden">Aucun vol enregistré pour l'instant. Recherchez votre premier vol ci-dessus.</p>
       </section>
@@ -122,6 +132,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=39"></script>
+  <script src="app.js?v=40"></script>
 </body>
 </html>

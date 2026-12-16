@@ -147,6 +147,8 @@ const els = {
   filterReg: document.getElementById('filter-reg'),
   filterAirline: document.getElementById('filter-airline'),
   filterType: document.getElementById('filter-type'),
+  sortKey: document.getElementById('sort-key'),
+  sortDir: document.getElementById('sort-dir'),
   btnExport: document.getElementById('btn-export'),
   btnSync: document.getElementById('btn-sync'),
   importFile: document.getElementById('import-file'),
@@ -982,6 +984,44 @@ function traceColor(f, scale) {
   return 'rgb(' + traceColorRgb(f, scale).join(',') + ')';
 }
 
+const SORT_KEY = 'carnet-de-vol.sort';
+let sortKey = 'date';
+let sortDir = 'desc';
+
+function loadSortPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY) || 'null');
+    if (saved && ['date', 'nm', 'duration', 'speed'].includes(saved.key)) sortKey = saved.key;
+    if (saved && (saved.dir === 'asc' || saved.dir === 'desc')) sortDir = saved.dir;
+  } catch (e) { /* préférences illisibles : valeurs par défaut */ }
+  if (els.sortKey) els.sortKey.value = sortKey;
+  updateSortDirButton();
+}
+
+function updateSortDirButton() {
+  if (!els.sortDir) return;
+  els.sortDir.textContent = sortDir === 'asc' ? '↑ croissant' : '↓ décroissant';
+}
+
+function sortValue(f, key) {
+  const stats = airStats(f);
+  if (key === 'nm') return stats.nm;
+  if (key === 'duration') return stats.seconds;
+  if (key === 'speed') return stats.kt;
+  return (f.date || '') + ' ' + (f.firstSeen || '');
+}
+
+function sortedFlights(list) {
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return list.slice().sort((a, b) => {
+    const va = sortValue(a, sortKey);
+    const vb = sortValue(b, sortKey);
+    if (va < vb) return -dir;
+    if (va > vb) return dir;
+    return 0;
+  });
+}
+
 function renderList() {
   els.list.innerHTML = '';
   const matching = flights.filter(flightMatchesFilters);
@@ -990,7 +1030,7 @@ function renderList() {
     : '';
   els.empty.classList.toggle('hidden', flights.length > 0);
   const scale = durationScale();
-  flights.forEach((f) => {
+  sortedFlights(flights).forEach((f) => {
     const li = document.createElement('li');
     li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
     if (!flightMatchesFilters(f)) li.className += ' filtered-out';
@@ -1265,6 +1305,29 @@ function drawMap() {
 const MAP3D_JS = 'https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js';
 const MAP3D_CSS = 'https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css';
 const ALT_EXAG = 15;
+const ALT_COLOR_STOPS = [
+  [0, [0, 200, 90]],
+  [10000, [255, 235, 59]],
+  [20000, [255, 152, 0]],
+  [30000, [244, 67, 54]],
+  [40000, [183, 28, 28]],
+];
+
+function altitudeColorRgb(altFt) {
+  const ft = Math.max(0, altFt || 0);
+  if (ft >= ALT_COLOR_STOPS[ALT_COLOR_STOPS.length - 1][0]) {
+    return ALT_COLOR_STOPS[ALT_COLOR_STOPS.length - 1][1];
+  }
+  for (let i = 1; i < ALT_COLOR_STOPS.length; i++) {
+    const [hi, hiCol] = ALT_COLOR_STOPS[i];
+    const [lo, loCol] = ALT_COLOR_STOPS[i - 1];
+    if (ft <= hi) {
+      const t = (ft - lo) / (hi - lo);
+      return mixColor(loCol, hiCol, t);
+    }
+  }
+  return ALT_COLOR_STOPS[0][1];
+}
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 
 function loadResourceOnce(kind, url) {
@@ -1359,7 +1422,7 @@ function offsetKm(p, oxKm, oyKm) {
   return [p[0] + oxKm / kLon, p[1] + oyKm / kLat];
 }
 
-function ribbonFeatures(coords3d, rgb, zmax) {
+function ribbonFeatures(coords3d) {
   const features = [];
   for (let i = 1; i < coords3d.length; i++) {
     const a = coords3d[i - 1];
@@ -1374,8 +1437,7 @@ function ribbonFeatures(coords3d, rgb, zmax) {
     const py = (dLonKm / len) * half;
     const z = Math.max(a[2], b[2]);
     const thickness = Math.max(300, z * 0.008);
-    const altT = zmax > 0 ? Math.min(1, z / zmax) : 0;
-    const col = 'rgb(' + mixColor(rgb, [255, 255, 255], 0.08 + 0.5 * altT * altT).join(',') + ')';
+    const col = 'rgb(' + altitudeColorRgb(z / (0.3048 * ALT_EXAG)).join(',') + ')';
     features.push({
       type: 'Feature',
       properties: {
@@ -1396,22 +1458,19 @@ let map3dRedrawQueued = false;
 function drawMap3dData() {
   if (!map3d || !map3d.getSource('traces')) return { vols: 0, rubans: 0 };
   const shown = visibleFlights();
-  const scale = durationScale();
   const flat = [];
   const ribbons = [];
   const airports = new Map();
   for (const f of shown) {
-    const rgb = traceColorRgb(f, scale);
     const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
     if (pts.length < 2) continue;
     const flatCoords = pts.map((p) => [p[2], p[1], 0]);
-    flat.push({ type: 'Feature', properties: { color: 'rgb(' + rgb.join(',') + ')' }, geometry: { type: 'LineString', coordinates: flatCoords } });
+    flat.push({ type: 'Feature', properties: { color: '#6b7280' }, geometry: { type: 'LineString', coordinates: flatCoords } });
     const coords3d = pts.map((p) => [p[2], p[1], (Number.isFinite(p[3]) ? p[3] : 0) * 0.3048 * ALT_EXAG]);
-    const zmax = Math.max(...coords3d.map((p) => p[2]), 1);
     const cap = Math.max(300, Math.min(1500, Math.floor(12000 / Math.max(1, shown.length))));
     const step = Math.max(1, Math.ceil(coords3d.length / cap));
     const decimated = coords3d.filter((p, i) => i % step === 0 || i === coords3d.length - 1);
-    ribbons.push(...ribbonFeatures(decimated, rgb, zmax));
+    ribbons.push(...ribbonFeatures(decimated));
     [[f.origin], [f.destination]].forEach(([place]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const code = airportLabel(place);
@@ -1448,7 +1507,7 @@ async function toggle3dView(on) {
       await ensure3d();
       const stats = drawMap3dData();
       if (!stats.vols) setStatus('Vue 3D active : aucun vol visible (vérifiez les filtres et les œils dans la liste).', 'info');
-      else setStatus('Vue 3D active : ' + stats.vols + ' vols, ' + stats.rubans + ' segments en altitude, ' + stats.aeroports + ' aéroports.', 'success');
+      else setStatus('Vue 3D active : ' + stats.vols + ' vols, ' + stats.rubans + ' segments en altitude, ' + stats.aeroports + ' aéroports. Couleur = altitude : vert (bas) → jaune → orange → rouge (haut).', 'success');
     } catch (err) {
       els.toggle3d.checked = false;
       els.map3d.classList.add('hidden');
@@ -1517,6 +1576,7 @@ function showVersion() {
 function init() {
   els.date.value = new Date().toISOString().slice(0, 10);
   showVersion();
+  loadSortPrefs();
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
@@ -1527,6 +1587,17 @@ function init() {
       drawMap();
     });
   }
+  els.sortKey.addEventListener('change', () => {
+    sortKey = els.sortKey.value;
+    localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey, dir: sortDir }));
+    renderList();
+  });
+  els.sortDir.addEventListener('click', () => {
+    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+    localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey, dir: sortDir }));
+    updateSortDirButton();
+    renderList();
+  });
   els.filterReset.addEventListener('click', () => {
     els.filterFrom.value = '';
     els.filterTo.value = '';
