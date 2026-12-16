@@ -1,9 +1,9 @@
-const CACHE = 'carnet-de-vol-v35';
+const CACHE = 'carnet-de-vol-v36';
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=35',
-  './style.css?v=35',
+  './app.js?v=36',
+  './style.css?v=36',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

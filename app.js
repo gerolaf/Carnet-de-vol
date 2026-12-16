@@ -1313,14 +1313,25 @@ async function ensure3d() {
       });
       if (!map3d.isStyleLoaded()) throw new Error('carte 3D trop lente à charger');
       map3d.addSource('traces', { type: 'geojson', data: EMPTY_FC });
-      const lineLayout = { 'line-cap': 'round', 'line-join': 'round', 'line-elevation-reference': 'sea' };
-      const linePaint = { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-opacity': 0.9 };
-      try {
-        map3d.addLayer({ id: 'traces3d', type: 'line', source: 'traces', layout: lineLayout, paint: linePaint });
-      } catch {
-        delete lineLayout['line-elevation-reference'];
-        map3d.addLayer({ id: 'traces3d', type: 'line', source: 'traces', layout: lineLayout, paint: linePaint });
-      }
+      map3d.addLayer({
+        id: 'traces-shadow',
+        type: 'line',
+        source: 'traces',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-opacity': 0.5 },
+      });
+      map3d.addSource('ribbons', { type: 'geojson', data: EMPTY_FC });
+      map3d.addLayer({
+        id: 'traces-ribbon',
+        type: 'fill-extrusion',
+        source: 'ribbons',
+        paint: {
+          'fill-extrusion-color': ['get', 'color'],
+          'fill-extrusion-height': ['get', 'zt'],
+          'fill-extrusion-base': ['get', 'zb'],
+          'fill-extrusion-opacity': 0.85,
+        },
+      });
       map3d.addSource('airports3d', { type: 'geojson', data: EMPTY_FC });
       map3d.addLayer({
         id: 'airports3d-layer',
@@ -1333,19 +1344,59 @@ async function ensure3d() {
   return map3dReady;
 }
 
+function offsetKm(p, oxKm, oyKm) {
+  const kLat = 110.57;
+  const kLon = 111.32 * Math.cos(p[1] * Math.PI / 180) || 1;
+  return [p[0] + oxKm / kLon, p[1] + oyKm / kLat];
+}
+
+function ribbonFeatures(coords3d, color) {
+  const features = [];
+  for (let i = 1; i < coords3d.length; i++) {
+    const a = coords3d[i - 1];
+    const b = coords3d[i];
+    if (a[2] <= 0 && b[2] <= 0) continue;
+    const midLat = (a[1] + b[1]) / 2;
+    const dLonKm = (b[0] - a[0]) * 111.32 * Math.cos(midLat * Math.PI / 180);
+    const dLatKm = (b[1] - a[1]) * 110.57;
+    const len = Math.hypot(dLonKm, dLatKm) || 1;
+    const half = 0.75;
+    const px = (-dLatKm / len) * half;
+    const py = (dLonKm / len) * half;
+    const z = Math.max(a[2], b[2]);
+    const thickness = Math.max(500, z * 0.01);
+    features.push({
+      type: 'Feature',
+      properties: {
+        color,
+        zb: Math.max(0, Math.min(a[2], b[2]) - thickness / 2),
+        zt: z + thickness / 2,
+      },
+      geometry: { type: 'Polygon', coordinates: [[
+        offsetKm(a, px, py), offsetKm(b, px, py), offsetKm(b, -px, -py), offsetKm(a, -px, -py), offsetKm(a, px, py),
+      ]] },
+    });
+  }
+  return features;
+}
+
 function drawMap3dData() {
   if (!map3d || !map3d.isStyleLoaded() || !map3d.getSource('traces')) return;
   const shown = visibleFlights();
   const scale = durationScale();
-  const features = [];
+  const flat = [];
+  const ribbons = [];
   const airports = new Map();
   for (const f of shown) {
     const color = traceColor(f, scale);
-    const coords = (f.path || [])
-      .filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]))
-      .map((p) => [p[2], p[1], (Number.isFinite(p[3]) ? p[3] : 0) * 0.3048 * ALT_EXAG]);
-    if (coords.length < 2) continue;
-    features.push({ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: coords } });
+    const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
+    if (pts.length < 2) continue;
+    const flatCoords = pts.map((p) => [p[2], p[1], 0]);
+    flat.push({ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: flatCoords } });
+    const coords3d = pts.map((p) => [p[2], p[1], (Number.isFinite(p[3]) ? p[3] : 0) * 0.3048 * ALT_EXAG]);
+    const step = Math.max(1, Math.ceil(coords3d.length / 400));
+    const decimated = coords3d.filter((p, i) => i % step === 0 || i === coords3d.length - 1);
+    ribbons.push(...ribbonFeatures(decimated, color));
     [[f.origin], [f.destination]].forEach(([place]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const code = airportLabel(place);
@@ -1353,7 +1404,8 @@ function drawMap3dData() {
       }
     });
   }
-  map3d.getSource('traces').setData({ type: 'FeatureCollection', features });
+  map3d.getSource('traces').setData({ type: 'FeatureCollection', features: flat });
+  map3d.getSource('ribbons').setData({ type: 'FeatureCollection', features: ribbons });
   map3d.getSource('airports3d').setData({
     type: 'FeatureCollection',
     features: [...airports].map(([code, place]) => ({
