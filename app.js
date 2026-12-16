@@ -1384,16 +1384,6 @@ let map3dRedrawQueued = false;
 
 function drawMap3dData() {
   if (!map3d || !map3d.getSource('traces')) return { vols: 0, rubans: 0 };
-  if (!map3d.isStyleLoaded()) {
-    if (!map3dRedrawQueued) {
-      map3dRedrawQueued = true;
-      map3d.once('idle', () => {
-        map3dRedrawQueued = false;
-        drawMap3dData();
-      });
-    }
-    return { vols: 0, rubans: 0, attente: true };
-  }
   const shown = visibleFlights();
   const scale = durationScale();
   const flat = [];
@@ -1444,8 +1434,7 @@ async function toggle3dView(on) {
     try {
       await ensure3d();
       const stats = drawMap3dData();
-      if (stats.attente) setStatus('Vue 3D : préparation du rendu…', 'info');
-      else if (!stats.vols) setStatus('Vue 3D active : aucun vol visible (vérifiez les filtres et les œils dans la liste).', 'info');
+      if (!stats.vols) setStatus('Vue 3D active : aucun vol visible (vérifiez les filtres et les œils dans la liste).', 'info');
       else setStatus('Vue 3D active : ' + stats.vols + ' vols, ' + stats.rubans + ' segments en altitude, ' + stats.aeroports + ' aéroports.', 'success');
     } catch (err) {
       els.toggle3d.checked = false;
