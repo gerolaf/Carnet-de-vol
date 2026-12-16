@@ -911,10 +911,10 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
   }
 }
 
-const ALLER_LIGHT = [120, 170, 220];
-const ALLER_DARK = [20, 50, 110];
-const RETOUR_LIGHT = [230, 130, 130];
-const RETOUR_DARK = [130, 20, 20];
+const ALLER_LIGHT = [152, 193, 236];
+const ALLER_DARK = [10, 32, 86];
+const RETOUR_LIGHT = [243, 152, 141];
+const RETOUR_DARK = [96, 8, 8];
 
 function lerpColor(a, b, t) {
   return 'rgb(' + a.map((c, i) => Math.round(c + (b[i] - c) * t)).join(',') + ')';
@@ -937,7 +937,20 @@ function homeBase() {
   return best;
 }
 
-function traceColor(f) {
+function durationScale() {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const f of flights) {
+    const m = ((f.lastSeen || 0) - (f.firstSeen || 0)) / 60;
+    if (m <= 0) continue;
+    if (m < min) min = m;
+    if (m > max) max = m;
+  }
+  if (!Number.isFinite(min) || max - min < 1) return null;
+  return { min, max };
+}
+
+function traceColor(f, scale) {
   const base = homeBase();
   const from = f.origin && airportLabel(f.origin);
   const to = f.destination && airportLabel(f.destination);
@@ -950,7 +963,9 @@ function traceColor(f) {
     aller = Number.isFinite(n) ? n % 2 === 0 : true;
   }
   const minutes = ((f.lastSeen || 0) - (f.firstSeen || 0)) / 60;
-  const t = Math.max(0, Math.min(1, (minutes - 20) / 220));
+  let t;
+  if (!scale) t = 0.5;
+  else t = Math.max(0, Math.min(1, (minutes - scale.min) / (scale.max - scale.min)));
   return lerpColor(aller ? ALLER_LIGHT : RETOUR_LIGHT, aller ? ALLER_DARK : RETOUR_DARK, t);
 }
 
@@ -961,6 +976,7 @@ function renderList() {
     ? (matching.length === flights.length ? '(' + flights.length + ')' : '(' + matching.length + ' / ' + flights.length + ')')
     : '';
   els.empty.classList.toggle('hidden', flights.length > 0);
+  const scale = durationScale();
   flights.forEach((f) => {
     const li = document.createElement('li');
     li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
@@ -968,7 +984,7 @@ function renderList() {
 
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = traceColor(f);
+    dot.style.background = traceColor(f, scale);
 
     const info = document.createElement('div');
     info.className = 'flight-info';
@@ -1140,6 +1156,7 @@ function drawMap() {
   const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
   if (legendEl) legendEl.style.display = heatOn ? 'none' : '';
+  const scale = durationScale();
   const allPoints = [];
   const bounds = [];
   const airports = new Map();
@@ -1155,7 +1172,7 @@ function drawMap() {
       }
     });
     if (!heatOn) {
-      L.polyline(pts, { color: traceColor(f), weight: 2, opacity: 0.9 })
+      L.polyline(pts, { color: traceColor(f, scale), weight: 2, opacity: 0.9 })
         .bindTooltip(f.callsign + ' · ' + f.date)
         .addTo(traceLayer);
       if (pts.length) {
@@ -1175,7 +1192,7 @@ function drawMap() {
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
           L.circleMarker([place.lat, place.lon], {
             radius: 4,
-            color: traceColor(f),
+            color: traceColor(f, scale),
             fillOpacity: 0.9,
           }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
         }
