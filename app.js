@@ -1318,7 +1318,7 @@ async function ensure3d() {
         type: 'line',
         source: 'traces',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-opacity': 0.5 },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-opacity': 0.7 },
       });
       map3d.addSource('ribbons', { type: 'geojson', data: EMPTY_FC });
       map3d.addLayer({
@@ -1380,8 +1380,20 @@ function ribbonFeatures(coords3d, color) {
   return features;
 }
 
+let map3dRedrawQueued = false;
+
 function drawMap3dData() {
-  if (!map3d || !map3d.isStyleLoaded() || !map3d.getSource('traces')) return;
+  if (!map3d || !map3d.getSource('traces')) return { vols: 0, rubans: 0 };
+  if (!map3d.isStyleLoaded()) {
+    if (!map3dRedrawQueued) {
+      map3dRedrawQueued = true;
+      map3d.once('idle', () => {
+        map3dRedrawQueued = false;
+        drawMap3dData();
+      });
+    }
+    return { vols: 0, rubans: 0, attente: true };
+  }
   const shown = visibleFlights();
   const scale = durationScale();
   const flat = [];
@@ -1421,6 +1433,7 @@ function drawMap3dData() {
   if (bounds.length) {
     map3d.fitBounds(bounds, { padding: 70, pitch: 62, bearing: -18, maxZoom: 11, duration: 0 });
   }
+  return { vols: shown.length, rubans: ribbons.length, flat: flat.length, aeroports: airports.size };
 }
 
 async function toggle3dView(on) {
@@ -1430,8 +1443,10 @@ async function toggle3dView(on) {
     setStatus('Chargement de la vue 3D…', 'info');
     try {
       await ensure3d();
-      drawMap3dData();
-      setStatus('', 'info');
+      const stats = drawMap3dData();
+      if (stats.attente) setStatus('Vue 3D : préparation du rendu…', 'info');
+      else if (!stats.vols) setStatus('Vue 3D active : aucun vol visible (vérifiez les filtres et les œils dans la liste).', 'info');
+      else setStatus('Vue 3D active : ' + stats.vols + ' vols, ' + stats.rubans + ' segments en altitude, ' + stats.aeroports + ' aéroports.', 'success');
     } catch (err) {
       els.toggle3d.checked = false;
       els.map3d.classList.add('hidden');
