@@ -941,12 +941,12 @@ function durationScale() {
   let min = Infinity;
   let max = -Infinity;
   for (const f of flights) {
-    const m = ((f.lastSeen || 0) - (f.firstSeen || 0)) / 60;
-    if (m <= 0) continue;
-    if (m < min) min = m;
-    if (m > max) max = m;
+    const s = airStats(f).seconds;
+    if (s <= 0) continue;
+    if (s < min) min = s;
+    if (s > max) max = s;
   }
-  if (!Number.isFinite(min) || max - min < 1) return null;
+  if (!Number.isFinite(min) || max - min < 60) return null;
   return { min, max };
 }
 
@@ -962,10 +962,10 @@ function traceColor(f, scale) {
     const n = parseInt(digits, 10);
     aller = Number.isFinite(n) ? n % 2 === 0 : true;
   }
-  const minutes = ((f.lastSeen || 0) - (f.firstSeen || 0)) / 60;
+  const seconds = airStats(f).seconds;
   let t;
   if (!scale) t = 0.5;
-  else t = Math.max(0, Math.min(1, (minutes - scale.min) / (scale.max - scale.min)));
+  else t = Math.max(0, Math.min(1, (seconds - scale.min) / (scale.max - scale.min)));
   return lerpColor(aller ? ALLER_LIGHT : RETOUR_LIGHT, aller ? ALLER_DARK : RETOUR_DARK, t);
 }
 
@@ -994,9 +994,9 @@ function renderList() {
     route.className = 'route';
     const from = airportLabel(f.origin);
     const to = airportLabel(f.destination);
-    const nm = distanceNm(pathPoints(f));
-    const duration = formatDuration((f.lastSeen || 0) - (f.firstSeen || 0));
-    const details = [nm + ' NM', duration, f.registration, f.aircraftType, f.airline]
+    const stats = airStats(f);
+    const speed = stats.kt ? stats.kt + ' kt' : '';
+    const details = [stats.nm + ' NM', formatDuration(stats.seconds), speed, f.registration, f.aircraftType, f.airline]
       .filter(Boolean).join(' · ');
     route.textContent = from + ' → ' + to + (details ? ' · ' + details : '');
     info.appendChild(title);
@@ -1042,6 +1042,21 @@ function pathPoints(flight) {
   return flight.path
     .filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]))
     .map((p) => [p[1], p[2]]);
+}
+
+function airPath(flight) {
+  const pts = (flight.path || []).filter((p) =>
+    Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
+  const air = pts.filter((p) => Number.isFinite(p[3]) && p[3] > 150);
+  return air.length >= 2 ? air : pts;
+}
+
+function airStats(flight) {
+  const pts = airPath(flight);
+  const nm = distanceNm(pts.map((p) => [p[1], p[2]]));
+  const seconds = pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0;
+  const kt = seconds > 60 ? Math.round(nm / (seconds / 3600)) : null;
+  return { nm, seconds, kt };
 }
 
 function distanceNm(coords) {
