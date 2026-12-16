@@ -118,6 +118,8 @@ let map = null;
 let traceLayer = null;
 let heatLayer = null;
 let legendEl = null;
+let map3d = null;
+let map3dReady = null;
 
 const els = {
   form: document.getElementById('search-form'),
@@ -130,6 +132,9 @@ const els = {
   empty: document.getElementById('empty-message'),
   count: document.getElementById('flight-count'),
   heatToggle: document.getElementById('heat-toggle'),
+  toggle3d: document.getElementById('toggle-3d'),
+  map: document.getElementById('map'),
+  map3d: document.getElementById('map3d'),
   chooserOverlay: document.getElementById('chooser-overlay'),
   chooserTitle: document.getElementById('chooser-title'),
   chooserNote: document.getElementById('chooser-note'),
@@ -1156,6 +1161,7 @@ function initMap() {
   });
   new LegendControl().addTo(map);
   els.heatToggle.addEventListener('change', drawMap);
+  els.toggle3d.addEventListener('change', () => toggle3dView(els.toggle3d.checked));
   const invalidate = () => { if (map) map.invalidateSize(); };
   window.addEventListener('resize', invalidate);
   window.addEventListener('orientationchange', () => setTimeout(invalidate, 300));
@@ -1167,6 +1173,7 @@ function drawMap() {
     map.removeLayer(heatLayer);
     heatLayer = null;
   }
+  if (map3d && els.map3d.classList.contains('hidden') === false) drawMap3dData();
 
   const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
@@ -1244,6 +1251,146 @@ function drawMap() {
       interactive: false,
       keyboard: false,
     }).addTo(traceLayer);
+  }
+}
+
+const MAP3D_JS = 'https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js';
+const MAP3D_CSS = 'https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css';
+const ALT_EXAG = 15;
+const EMPTY_FC = { type: 'FeatureCollection', features: [] };
+
+function loadResourceOnce(kind, url) {
+  return new Promise((resolve, reject) => {
+    const selector = kind === 'css' ? 'link[href="' + url + '"]' : 'script[src="' + url + '"]';
+    if (document.querySelector(selector)) return resolve();
+    let el;
+    if (kind === 'css') {
+      el = document.createElement('link');
+      el.rel = 'stylesheet';
+      el.href = url;
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error('feuille de style 3D'));
+    } else {
+      el = document.createElement('script');
+      el.src = url;
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error('bibliothèque 3D'));
+    }
+    document.head.appendChild(el);
+  });
+}
+
+async function ensure3d() {
+  if (!map3dReady) {
+    map3dReady = (async () => {
+      loadResourceOnce('css', MAP3D_CSS);
+      await loadResourceOnce('js', MAP3D_JS);
+      const ml = window.maplibregl;
+      map3d = new ml.Map({
+        container: 'map3d',
+        style: {
+          version: 8,
+          sources: {
+            osm: {
+              type: 'raster',
+              tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+              tileSize: 256,
+              attribution: '© OpenStreetMap contributors',
+            },
+          },
+          layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+        },
+        center: [2.4, 46.6],
+        zoom: 5,
+        pitch: 62,
+        bearing: -18,
+        maxPitch: 80,
+      });
+      map3d.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
+      await new Promise((resolve) => {
+        map3d.once('load', resolve);
+        setTimeout(resolve, 25000);
+      });
+      if (!map3d.isStyleLoaded()) throw new Error('carte 3D trop lente à charger');
+      map3d.addSource('traces', { type: 'geojson', data: EMPTY_FC });
+      const lineLayout = { 'line-cap': 'round', 'line-join': 'round', 'line-elevation-reference': 'sea' };
+      const linePaint = { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-opacity': 0.9 };
+      try {
+        map3d.addLayer({ id: 'traces3d', type: 'line', source: 'traces', layout: lineLayout, paint: linePaint });
+      } catch {
+        delete lineLayout['line-elevation-reference'];
+        map3d.addLayer({ id: 'traces3d', type: 'line', source: 'traces', layout: lineLayout, paint: linePaint });
+      }
+      map3d.addSource('airports3d', { type: 'geojson', data: EMPTY_FC });
+      map3d.addLayer({
+        id: 'airports3d-layer',
+        type: 'circle',
+        source: 'airports3d',
+        paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2933', 'circle-stroke-width': 1.5 },
+      });
+    })();
+  }
+  return map3dReady;
+}
+
+function drawMap3dData() {
+  if (!map3d || !map3d.isStyleLoaded() || !map3d.getSource('traces')) return;
+  const shown = visibleFlights();
+  const scale = durationScale();
+  const features = [];
+  const airports = new Map();
+  for (const f of shown) {
+    const color = traceColor(f, scale);
+    const coords = (f.path || [])
+      .filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]))
+      .map((p) => [p[2], p[1], (Number.isFinite(p[3]) ? p[3] : 0) * 0.3048 * ALT_EXAG]);
+    if (coords.length < 2) continue;
+    features.push({ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: coords } });
+    [[f.origin], [f.destination]].forEach(([place]) => {
+      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        const code = airportLabel(place);
+        if (!airports.has(code)) airports.set(code, place);
+      }
+    });
+  }
+  map3d.getSource('traces').setData({ type: 'FeatureCollection', features });
+  map3d.getSource('airports3d').setData({
+    type: 'FeatureCollection',
+    features: [...airports].map(([code, place]) => ({
+      type: 'Feature',
+      properties: { code },
+      geometry: { type: 'Point', coordinates: [place.lon, place.lat] },
+    })),
+  });
+  const bounds = [];
+  for (const f of shown) {
+    for (const p of pathPoints(f)) bounds.push(p);
+  }
+  if (bounds.length) {
+    map3d.fitBounds(bounds, { padding: 70, pitch: 62, bearing: -18, maxZoom: 11, duration: 0 });
+  }
+}
+
+async function toggle3dView(on) {
+  if (on) {
+    els.map.classList.add('hidden');
+    els.map3d.classList.remove('hidden');
+    setStatus('Chargement de la vue 3D…', 'info');
+    try {
+      await ensure3d();
+      drawMap3dData();
+      setStatus('', 'info');
+    } catch (err) {
+      els.toggle3d.checked = false;
+      els.map3d.classList.add('hidden');
+      els.map.classList.remove('hidden');
+      if (map) map.invalidateSize();
+      setStatus('Vue 3D indisponible : ' + (err.message || 'erreur de chargement'), 'error');
+    }
+  } else {
+    els.map3d.classList.add('hidden');
+    els.map.classList.remove('hidden');
+    if (map) map.invalidateSize();
   }
 }
 

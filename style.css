@@ -52,6 +52,7 @@ aside {
 }
 
 #map { flex: 1; height: 100%; }
+#map3d { flex: 1; height: 100%; }
 
 form {
   display: flex;
@@ -219,6 +220,7 @@ details[open] summary { margin-bottom: 0.5rem; }
   main { flex-direction: column-reverse; height: auto; }
   aside { width: 100%; min-width: 0; border-right: none; border-top: 1px solid var(--border); }
   #map { flex: none; height: 55vh; }
+  #map3d { flex: none; height: 55vh; }
 }
 
 #app-version {
