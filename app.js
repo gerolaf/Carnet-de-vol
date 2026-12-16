@@ -921,8 +921,12 @@ const ALLER_DARK = [10, 32, 86];
 const RETOUR_LIGHT = [243, 152, 141];
 const RETOUR_DARK = [96, 8, 8];
 
+function mixColor(a, b, t) {
+  return a.map((c, i) => Math.round(c + (b[i] - c) * t));
+}
+
 function lerpColor(a, b, t) {
-  return 'rgb(' + a.map((c, i) => Math.round(c + (b[i] - c) * t)).join(',') + ')';
+  return 'rgb(' + mixColor(a, b, t).join(',') + ')';
 }
 
 function homeBase() {
@@ -955,7 +959,7 @@ function durationScale() {
   return { min, max };
 }
 
-function traceColor(f, scale) {
+function traceColorRgb(f, scale) {
   const base = homeBase();
   const from = f.origin && airportLabel(f.origin);
   const to = f.destination && airportLabel(f.destination);
@@ -971,7 +975,11 @@ function traceColor(f, scale) {
   let t;
   if (!scale) t = 0.5;
   else t = Math.max(0, Math.min(1, (seconds - scale.min) / (scale.max - scale.min)));
-  return lerpColor(aller ? ALLER_LIGHT : RETOUR_LIGHT, aller ? ALLER_DARK : RETOUR_DARK, t);
+  return mixColor(aller ? ALLER_LIGHT : RETOUR_LIGHT, aller ? ALLER_DARK : RETOUR_DARK, t);
+}
+
+function traceColor(f, scale) {
+  return 'rgb(' + traceColorRgb(f, scale).join(',') + ')';
 }
 
 function renderList() {
@@ -1290,6 +1298,7 @@ async function ensure3d() {
         container: 'map3d',
         style: {
           version: 8,
+          light: { anchor: 'viewport', position: [1.5, 210, 30], intensity: 0.35 },
           sources: {
             osm: {
               type: 'raster',
@@ -1318,7 +1327,7 @@ async function ensure3d() {
         type: 'line',
         source: 'traces',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-opacity': 0.7 },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-opacity': 0.35, 'line-dasharray': [2, 2.5] },
       });
       map3d.addSource('ribbons', { type: 'geojson', data: EMPTY_FC });
       map3d.addLayer({
@@ -1337,7 +1346,7 @@ async function ensure3d() {
         id: 'airports3d-layer',
         type: 'circle',
         source: 'airports3d',
-        paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2933', 'circle-stroke-width': 1.5 },
+        paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2933', 'circle-stroke-width': 2 },
       });
     })();
   }
@@ -1350,7 +1359,7 @@ function offsetKm(p, oxKm, oyKm) {
   return [p[0] + oxKm / kLon, p[1] + oyKm / kLat];
 }
 
-function ribbonFeatures(coords3d, color) {
+function ribbonFeatures(coords3d, rgb, zmax) {
   const features = [];
   for (let i = 1; i < coords3d.length; i++) {
     const a = coords3d[i - 1];
@@ -1360,15 +1369,17 @@ function ribbonFeatures(coords3d, color) {
     const dLonKm = (b[0] - a[0]) * 111.32 * Math.cos(midLat * Math.PI / 180);
     const dLatKm = (b[1] - a[1]) * 110.57;
     const len = Math.hypot(dLonKm, dLatKm) || 1;
-    const half = 0.75;
+    const half = 0.35;
     const px = (-dLatKm / len) * half;
     const py = (dLonKm / len) * half;
     const z = Math.max(a[2], b[2]);
-    const thickness = Math.max(500, z * 0.01);
+    const thickness = Math.max(300, z * 0.008);
+    const altT = zmax > 0 ? Math.min(1, z / zmax) : 0;
+    const col = 'rgb(' + mixColor(rgb, [255, 255, 255], 0.08 + 0.5 * altT * altT).join(',') + ')';
     features.push({
       type: 'Feature',
       properties: {
-        color,
+        color: col,
         zb: Math.max(0, Math.min(a[2], b[2]) - thickness / 2),
         zt: z + thickness / 2,
       },
@@ -1390,15 +1401,17 @@ function drawMap3dData() {
   const ribbons = [];
   const airports = new Map();
   for (const f of shown) {
-    const color = traceColor(f, scale);
+    const rgb = traceColorRgb(f, scale);
     const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
     if (pts.length < 2) continue;
     const flatCoords = pts.map((p) => [p[2], p[1], 0]);
-    flat.push({ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: flatCoords } });
+    flat.push({ type: 'Feature', properties: { color: 'rgb(' + rgb.join(',') + ')' }, geometry: { type: 'LineString', coordinates: flatCoords } });
     const coords3d = pts.map((p) => [p[2], p[1], (Number.isFinite(p[3]) ? p[3] : 0) * 0.3048 * ALT_EXAG]);
-    const step = Math.max(1, Math.ceil(coords3d.length / 400));
+    const zmax = Math.max(...coords3d.map((p) => p[2]), 1);
+    const cap = Math.max(300, Math.min(1500, Math.floor(12000 / Math.max(1, shown.length))));
+    const step = Math.max(1, Math.ceil(coords3d.length / cap));
     const decimated = coords3d.filter((p, i) => i % step === 0 || i === coords3d.length - 1);
-    ribbons.push(...ribbonFeatures(decimated, color));
+    ribbons.push(...ribbonFeatures(decimated, rgb, zmax));
     [[f.origin], [f.destination]].forEach(([place]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const code = airportLabel(place);
