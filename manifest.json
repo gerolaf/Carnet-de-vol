@@ -3,6 +3,7 @@
   "short_name": "Carnet de vol",
   "description": "Carnet de vol personnel : trace GPS de chaque vol, carte et carte de chaleur.",
   "lang": "fr",
+  "id": "/Carnet-de-vol/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
