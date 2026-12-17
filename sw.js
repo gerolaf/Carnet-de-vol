@@ -1,9 +1,9 @@
-const CACHE = 'carnet-de-vol-v43';
+const CACHE = 'carnet-de-vol-v44';
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=40',
-  './style.css?v=40',
+  './app.js?v=44',
+  './style.css?v=44',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -20,6 +20,7 @@ const NETWORK_ONLY = [
   'tile.openstreetmap.org',
   'server.arcgisonline.com',
 ];
+const NETWORK_FIRST = [/app\.js/, /style\.css/, /manifest\.json/];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -44,6 +45,22 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.hostname.indexOf('netlify') >= 0) return;
   if (NETWORK_ONLY.includes(url.hostname)) return;
+  const mustBeFresh = req.mode === 'navigate' || (url.origin === location.origin && NETWORK_FIRST.some((re) => re.test(url.pathname)));
+  if (mustBeFresh) {
+    e.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+          return res;
+        }
+      } catch (err) { /* hors ligne : on sert le cache */ }
+      const cached = await caches.match(req);
+      return cached || Response.error();
+    })());
+    return;
+  }
   e.respondWith((async () => {
     const cached = await caches.match(req);
     const fetched = fetch(req)

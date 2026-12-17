@@ -155,6 +155,12 @@ const els = {
   airportSearch: document.getElementById('airport-search'),
   airportList: document.getElementById('airport-list'),
   airportCancel: document.getElementById('airport-cancel'),
+  chartOverlay: document.getElementById('chart-overlay'),
+  chartTitle: document.getElementById('chart-title'),
+  chartCanvas: document.getElementById('chart-canvas'),
+  chartNote: document.getElementById('chart-note'),
+  chartClose: document.getElementById('chart-close'),
+  colorMode: document.getElementById('color-mode'),
   btnExport: document.getElementById('btn-export'),
   btnSync: document.getElementById('btn-sync'),
   importFile: document.getElementById('import-file'),
@@ -253,9 +259,25 @@ function askAirport(role, endpoint, suggestion) {
       ? 'Fin de la trace enregistrée : ' + endpoint.lat.toFixed(2) + '°, ' + endpoint.lon.toFixed(2) + '°.'
       : '';
     els.airportNote.textContent = (where ? where + ' ' : '')
-      + "La couverture ADS-B s'arrête parfois loin de l'aéroport réel : choisissez ci-dessous, ou cherchez par code ou nom.";
+      + "La couverture ADS-B s'arrête parfois loin de l'aéroport réel : touchez l'aéroport dans la liste, ou tapez son code (ex. KTT, LFPO) puis « Utiliser ce code ».";
     const render = (query) => {
       els.airportList.innerHTML = '';
+      const q = (query || '').trim().toUpperCase();
+      if (q.length >= 3 && /^[A-Z0-9]{3,4}$/.test(q)) {
+        const exact = airportCandidates(endpoint, q).find((a) => a.iata.toUpperCase() === q || a.icao.toUpperCase() === q);
+        const useLi = document.createElement('li');
+        useLi.className = 'suggested';
+        useLi.textContent = '✈️ Utiliser ce code : ' + q + (exact && exact.name ? ' — ' + exact.name : '');
+        useLi.addEventListener('click', () => {
+          els.airportDialog.classList.add('hidden');
+          if (exact) {
+            resolve({ icao: exact.icao, iata: exact.iata, lat: exact.lat, lon: exact.lon });
+          } else {
+            resolve({ icao: q.length === 4 ? q : '', iata: q.length === 3 ? q : '', lat: null, lon: null });
+          }
+        });
+        els.airportList.appendChild(useLi);
+      }
       for (const a of airportCandidates(endpoint, query)) {
         const li = document.createElement('li');
         if (suggestion && suggestion.icao && a.icao === suggestion.icao) li.className = 'suggested';
@@ -1045,10 +1067,38 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
   }
 }
 
-const ALLER_LIGHT = [152, 193, 236];
-const ALLER_DARK = [10, 32, 86];
-const RETOUR_LIGHT = [243, 152, 141];
-const RETOUR_DARK = [96, 8, 8];
+const ALLER_LIGHT = [212, 255, 47];
+const ALLER_DARK = [0, 200, 83];
+const RETOUR_LIGHT = [255, 145, 0];
+const RETOUR_DARK = [255, 45, 149];
+const VALUE_RAMP = [
+  [0, [0, 230, 118]],
+  [0.33, [198, 255, 0]],
+  [0.55, [255, 234, 0]],
+  [0.78, [255, 145, 0]],
+  [1, [255, 45, 149]],
+];
+
+function rampColor(stops, t) {
+  const x = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < stops.length; i++) {
+    if (x <= stops[i][0]) {
+      const [p0, c0] = stops[i - 1];
+      const [p1, c1] = stops[i];
+      const f = (x - p0) / (p1 - p0 || 1);
+      return mixColor(c0, c1, f);
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+function valueRampRgb(t) {
+  return rampColor(VALUE_RAMP, t);
+}
+
+function valueRampColor(t) {
+  return 'rgb(' + valueRampRgb(t).join(',') + ')';
+}
 
 function mixColor(a, b, t) {
   return a.map((c, i) => Math.round(c + (b[i] - c) * t));
@@ -1111,6 +1161,203 @@ function traceColor(f, scale) {
   return 'rgb(' + traceColorRgb(f, scale).join(',') + ')';
 }
 
+const COLOR_MODE_KEY = 'carnet-de-vol.color-mode';
+let colorMode = 'aller';
+
+function loadColorMode() {
+  const saved = localStorage.getItem(COLOR_MODE_KEY);
+  if (saved && ['aller', 'alt', 'speed', 'duration', 'dist'].includes(saved)) colorMode = saved;
+  if (els.colorMode) els.colorMode.value = colorMode;
+}
+
+function metricValue(f, mode) {
+  const stats = airStats(f);
+  if (mode === 'speed') return stats.kt;
+  if (mode === 'dist') return stats.nm;
+  return stats.seconds;
+}
+
+function metricScale(mode) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const f of flights) {
+    const v = metricValue(f, mode);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  if (!Number.isFinite(min) || max - min < 0.0001) return null;
+  return { min, max };
+}
+
+function flightColor(f, mode, scale) {
+  if (mode === 'speed' || mode === 'duration' || mode === 'dist') {
+    const v = metricValue(f, mode);
+    let t = 0.5;
+    if (scale) t = Math.max(0, Math.min(1, (v - scale.min) / (scale.max - scale.min)));
+    return valueRampColor(t);
+  }
+  return traceColor(f, scale);
+}
+
+function flightSeries(f) {
+  const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
+  const raw = [];
+  for (let i = 0; i < pts.length; i++) {
+    let kt = null;
+    if (i > 0) {
+      const q = pts[i - 1];
+      const dt = pts[i][0] - q[0];
+      if (dt > 0) kt = haversineKm(q[1], q[2], pts[i][1], pts[i][2]) / (dt / 3600) / 1.852;
+    }
+    raw.push({ t: pts[i][0], alt: Number.isFinite(pts[i][3]) ? Math.max(0, pts[i][3]) : 0, kt });
+  }
+  const win = 6;
+  return raw.map((p, i) => {
+    if (p.kt === null) return { t: p.t, alt: p.alt, kt: null };
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - win); j <= Math.min(raw.length - 1, i + win); j++) {
+      if (raw[j].kt !== null) { sum += raw[j].kt; n++; }
+    }
+    return { t: p.t, alt: p.alt, kt: n ? sum / n : null };
+  });
+}
+
+function drawFlightChart(f) {
+  const canvas = els.chartCanvas;
+  const series = flightSeries(f);
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(280, (canvas.parentElement.clientWidth || 600) - 24);
+  const h = 300;
+  const m = { l: 56, r: 56, t: 12, b: 30 };
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (series.length < 2) return;
+
+  const t0 = series[0].t;
+  const t1 = series[series.length - 1].t;
+  let maxAlt = 0;
+  let maxKt = 0;
+  for (const p of series) {
+    if (p.alt > maxAlt) maxAlt = p.alt;
+    if (p.kt !== null && p.kt > maxKt) maxKt = p.kt;
+  }
+  maxAlt = Math.max(1000, Math.ceil((maxAlt * 1.1) / 1000) * 1000);
+  maxKt = Math.max(50, Math.ceil((maxKt * 1.1) / 50) * 50);
+  const x = (t) => m.l + (t - t0) / (t1 - t0 || 1) * (w - m.l - m.r);
+  const yAlt = (a) => h - m.b - (a / maxAlt) * (h - m.t - m.b);
+  const yKt = (k) => h - m.b - (k / maxKt) * (h - m.t - m.b);
+
+  ctx.font = '11px sans-serif';
+  ctx.fillStyle = '#666';
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const yy = m.t + (h - m.t - m.b) * i / 4;
+    ctx.beginPath();
+    ctx.moveTo(m.l, yy);
+    ctx.lineTo(w - m.r, yy);
+    ctx.stroke();
+    const altV = Math.round(maxAlt * (1 - i / 4));
+    const ktV = Math.round(maxKt * (1 - i / 4));
+    ctx.textAlign = 'right';
+    ctx.fillText(String(altV), m.l - 6, yy + 4);
+    ctx.textAlign = 'left';
+    ctx.fillText(String(ktV), w - m.r + 6, yy + 4);
+  }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#666';
+  for (let i = 0; i <= 4; i++) {
+    const tt = t0 + (t1 - t0) * i / 4;
+    const label = new Date(tt * 1000).toISOString().slice(11, 16);
+    ctx.fillText(label, x(tt), h - 10);
+  }
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#00c853';
+  ctx.fillText('alt (ft)', 4, m.t + 8);
+  ctx.fillStyle = '#ff2d95';
+  ctx.textAlign = 'right';
+  ctx.fillText('vit (kt)', w - 4, m.t + 8);
+
+  const line = (getY, key, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    for (const p of series) {
+      if (p[key] === null || !Number.isFinite(p[key])) continue;
+      const px = x(p.t);
+      const py = getY(p[key]);
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  };
+  line(yAlt, 'alt', '#00c853');
+  line(yKt, 'kt', '#ff2d95');
+}
+
+function openFlightChart(f) {
+  els.chartTitle.textContent = f.callsign + ' — ' + f.date + ' · profil du vol';
+  const stats = airStats(f);
+  els.chartNote.textContent = 'Vert : altitude (ft). Rose : vitesse sol (kt), lissée. '
+    + stats.nm + ' NM · ' + formatDuration(stats.seconds) + (stats.kt ? ' · ' + Math.round(stats.kt) + ' kt de moyenne' : '') + '.';
+  els.chartOverlay.classList.remove('hidden');
+  requestAnimationFrame(() => drawFlightChart(f));
+}
+
+function flightMaxAltFt(f) {
+  let max = 0;
+  for (const p of f.path || []) {
+    if (Array.isArray(p) && Number.isFinite(p[3]) && p[3] > max) max = p[3];
+  }
+  return max;
+}
+
+function rampCssGradient(stops) {
+  return 'linear-gradient(90deg, ' + stops.map(([p, c]) => 'rgb(' + c.join(',') + ') ' + Math.round(p * 100) + '%').join(', ') + ')';
+}
+
+function updateLegend() {
+  if (!legendEl) return;
+  if (colorMode === 'alt') {
+    legendEl.title = 'Vert = au sol ou basse altitude, puis jaune, orange, rouge = haute altitude.';
+    legendEl.innerHTML = '<span class="legend-bar" style="background:'
+      + rampCssGradient(ALT_COLOR_STOPS.map(([ft, c]) => [ft / 40000, c])) + '"></span>'
+      + '<em>altitude : basse → haute</em>';
+  } else if (colorMode === 'speed' || colorMode === 'duration' || colorMode === 'dist') {
+    const scale = metricScale(colorMode);
+    const label = colorMode === 'speed' ? 'vitesse' : (colorMode === 'dist' ? 'distance' : 'durée');
+    const fmt = (v) => colorMode === 'duration' ? formatDuration(v) : Math.round(v) + (colorMode === 'speed' ? ' kt' : ' NM');
+    legendEl.title = 'Du vert fluo au rose fluo : ' + label + ' du vol.';
+    legendEl.innerHTML = '<span class="legend-bar" style="background:' + rampCssGradient(VALUE_RAMP) + '"></span>'
+      + (scale ? '<em>' + label + ' : ' + fmt(scale.min) + ' → ' + fmt(scale.max) + '</em>' : '<em>pas assez de vols</em>');
+  } else {
+    legendEl.title = 'Jaune-vert = aller (au départ de votre aéroport principal), orange/rose = retour. Plus la couleur est foncée, plus le vol est long.';
+    legendEl.innerHTML = '<span><i style="background:' + lerpColor(ALLER_LIGHT, ALLER_DARK, 0.5) + '"></i>Aller</span>'
+      + '<span><i style="background:' + lerpColor(RETOUR_LIGHT, RETOUR_DARK, 0.5) + '"></i>Retour</span>'
+      + '<em>foncé = vol plus long</em>';
+  }
+}
+
+function altitudeSegments(f, cap) {
+  const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]) && Number.isFinite(p[3]));
+  const step = Math.max(1, Math.ceil(pts.length / (cap || 300)));
+  const segs = [];
+  for (let i = step; i < pts.length; i += step) {
+    const a = pts[i - step];
+    const b = pts[i];
+    const altFt = Math.max(0, (a[3] + b[3]) / 2);
+    segs.push({ a: [a[1], a[2]], b: [b[1], b[2]], color: 'rgb(' + altitudeColorRgb(altFt).join(',') + ')' });
+  }
+  return segs;
+}
+
 const SORT_KEY = 'carnet-de-vol.sort';
 let sortKey = 'date';
 let sortDir = 'desc';
@@ -1156,7 +1403,7 @@ function renderList() {
     ? (matching.length === flights.length ? '(' + flights.length + ')' : '(' + matching.length + ' / ' + flights.length + ')')
     : '';
   els.empty.classList.toggle('hidden', flights.length > 0);
-  const scale = durationScale();
+  const scale = colorMode === 'aller' ? durationScale() : metricScale(colorMode);
   sortedFlights(flights).forEach((f) => {
     const li = document.createElement('li');
     li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
@@ -1164,10 +1411,14 @@ function renderList() {
 
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = traceColor(f, scale);
+    dot.style.background = colorMode === 'alt'
+      ? 'rgb(' + altitudeColorRgb(flightMaxAltFt(f)).join(',') + ')'
+      : flightColor(f, colorMode, scale);
 
     const info = document.createElement('div');
     info.className = 'flight-info';
+    info.title = 'Voir le profil (altitude et vitesse)';
+    info.addEventListener('click', () => openFlightChart(f));
     const title = document.createElement('div');
     title.textContent = f.callsign + ' — ' + f.date + ', ' + formatTime(f.firstSeen);
     const route = document.createElement('div');
@@ -1326,15 +1577,13 @@ function initMap() {
     options: { position: 'bottomleft' },
     onAdd() {
       const div = L.DomUtil.create('div', 'map-legend');
-      div.title = 'Bleu = aller (au départ de votre aéroport principal), rouge = retour. Plus la couleur est foncée, plus le vol est long.';
-      div.innerHTML = '<span><i style="background:' + lerpColor(ALLER_LIGHT, ALLER_DARK, 0.5) + '"></i>Aller</span>'
-        + '<span><i style="background:' + lerpColor(RETOUR_LIGHT, RETOUR_DARK, 0.5) + '"></i>Retour</span>'
-        + '<em>foncé = vol plus long</em>';
       legendEl = div;
+      updateLegend();
       return div;
     },
   });
   new LegendControl().addTo(map);
+  updateLegend();
   els.heatToggle.addEventListener('change', drawMap);
   els.toggle3d.addEventListener('change', () => toggle3dView(els.toggle3d.checked));
   const invalidate = () => { if (map) map.invalidateSize(); };
@@ -1369,9 +1618,17 @@ function drawMap() {
       }
     });
     if (!heatOn) {
-      L.polyline(pts, { color: traceColor(f, scale), weight: 2, opacity: 0.9 })
-        .bindTooltip(f.callsign + ' · ' + f.date)
-        .addTo(traceLayer);
+      if (colorMode === 'alt') {
+        for (const seg of altitudeSegments(f)) {
+          L.polyline([seg.a, seg.b], { color: seg.color, weight: 2, opacity: 0.9 })
+            .bindTooltip(f.callsign + ' · ' + f.date)
+            .addTo(traceLayer);
+        }
+      } else {
+        L.polyline(pts, { color: flightColor(f, colorMode, scale), weight: 2, opacity: 0.9 })
+          .bindTooltip(f.callsign + ' · ' + f.date)
+          .addTo(traceLayer);
+      }
       if (pts.length) {
         [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([place, pt]) => {
           if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) &&
@@ -1389,7 +1646,7 @@ function drawMap() {
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
           L.circleMarker([place.lat, place.lon], {
             radius: 4,
-            color: traceColor(f, scale),
+            color: colorMode === 'alt' ? '#1f2933' : flightColor(f, colorMode, scale),
             fillOpacity: 0.9,
           }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
         }
@@ -1757,7 +2014,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = ((document.currentScript && document.currentScript.src.match(/v=(\d+)/)) || [])[1] || '?';
+const APP_VERSION = '44';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -1768,6 +2025,7 @@ function init() {
   els.date.value = new Date().toISOString().slice(0, 10);
   showVersion();
   loadSortPrefs();
+  loadColorMode();
   initMap();
   els.form.addEventListener('submit', handleSearch);
   els.btnExport.addEventListener('click', exportJson);
@@ -1782,6 +2040,16 @@ function init() {
     sortKey = els.sortKey.value;
     localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey, dir: sortDir }));
     renderList();
+  });
+  els.colorMode.addEventListener('change', () => {
+    colorMode = els.colorMode.value;
+    localStorage.setItem(COLOR_MODE_KEY, colorMode);
+    updateLegend();
+    renderList();
+    drawMap();
+  });
+  els.chartClose.addEventListener('click', () => {
+    els.chartOverlay.classList.add('hidden');
   });
   els.sortDir.addEventListener('click', () => {
     sortDir = sortDir === 'asc' ? 'desc' : 'asc';

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2563eb">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=43">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=43">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=44">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=44">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css?v=40">
 </head>
@@ -85,6 +85,14 @@
           <label class="heat-toggle"><input type="checkbox" id="toggle-3d"> Vue 3D</label>
         </div>
         <div class="sort-row">
+          <label for="color-mode">Colorer par</label>
+          <select id="color-mode">
+            <option value="aller">Aller / retour</option>
+            <option value="alt">Altitude</option>
+            <option value="speed">Vitesse</option>
+            <option value="duration">Durée</option>
+            <option value="dist">Distance</option>
+          </select>
           <label for="sort-key">Trier par</label>
           <select id="sort-key">
             <option value="date">Date</option>
@@ -132,6 +140,15 @@
       <input id="airport-search" placeholder="Code ou nom — ex. KTT, Kittilä, LFPO" autocomplete="off">
       <ul id="airport-list"></ul>
       <button type="button" id="airport-cancel">Annuler</button>
+    </div>
+  </div>
+
+  <div id="chart-overlay" class="overlay hidden">
+    <div class="modal chart-modal">
+      <h2 id="chart-title">Profil du vol</h2>
+      <canvas id="chart-canvas"></canvas>
+      <p id="chart-note"></p>
+      <button type="button" id="chart-close">Fermer</button>
     </div>
   </div>
 
