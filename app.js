@@ -149,6 +149,12 @@ const els = {
   filterType: document.getElementById('filter-type'),
   sortKey: document.getElementById('sort-key'),
   sortDir: document.getElementById('sort-dir'),
+  airportDialog: document.getElementById('airport-dialog'),
+  airportTitle: document.getElementById('airport-title'),
+  airportNote: document.getElementById('airport-note'),
+  airportSearch: document.getElementById('airport-search'),
+  airportList: document.getElementById('airport-list'),
+  airportCancel: document.getElementById('airport-cancel'),
   btnExport: document.getElementById('btn-export'),
   btnSync: document.getElementById('btn-sync'),
   importFile: document.getElementById('import-file'),
@@ -206,9 +212,94 @@ function nearestAirport(lat, lon, maxKm) {
   return bestSched || bestAny;
 }
 
+const AIRPORT_CONFIRM_KM = 40;
+
+function airportCandidates(endpoint, query) {
+  const q = (query || '').trim().toUpperCase();
+  const unique = new Map();
+  if (iataDb) {
+    for (const code in iataDb) {
+      const v = iataDb[code];
+      if (!Array.isArray(v)) continue;
+      if (unique.has(v[1])) continue;
+      unique.set(v[1], { icao: v[1], iata: v[0], lat: v[2], lon: v[3], name: v[5] || '' });
+    }
+  }
+  let list = [...unique.values()];
+  if (endpoint && Number.isFinite(endpoint.lat) && Number.isFinite(endpoint.lon)) {
+    for (const a of list) a.distKm = haversineKm(endpoint.lat, endpoint.lon, a.lat, a.lon);
+  }
+  if (q) {
+    list = list.filter((a) =>
+      a.iata.toUpperCase() === q || a.icao.toUpperCase() === q ||
+      a.iata.toUpperCase().includes(q) || a.icao.toUpperCase().includes(q) ||
+      a.name.toUpperCase().includes(q));
+    list.sort((a, b) => {
+      const pa = a.iata.toUpperCase() === q || a.icao.toUpperCase() === q ? 0 : 1;
+      const pb = b.iata.toUpperCase() === q || b.icao.toUpperCase() === q ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return (a.distKm || 0) - (b.distKm || 0) || a.iata.localeCompare(b.iata);
+    });
+  } else {
+    list.sort((a, b) => (a.distKm || 0) - (b.distKm || 0) || a.iata.localeCompare(b.iata));
+  }
+  return list.slice(0, 12);
+}
+
+function askAirport(role, endpoint, suggestion) {
+  return new Promise((resolve) => {
+    els.airportTitle.textContent = role === 'dep' ? "Confirmez l'aéroport de départ" : "Confirmez l'aéroport d'arrivée";
+    const where = endpoint && Number.isFinite(endpoint.lat) && Number.isFinite(endpoint.lon)
+      ? 'Fin de la trace enregistrée : ' + endpoint.lat.toFixed(2) + '°, ' + endpoint.lon.toFixed(2) + '°.'
+      : '';
+    els.airportNote.textContent = (where ? where + ' ' : '')
+      + "La couverture ADS-B s'arrête parfois loin de l'aéroport réel : choisissez ci-dessous, ou cherchez par code ou nom.";
+    const render = (query) => {
+      els.airportList.innerHTML = '';
+      for (const a of airportCandidates(endpoint, query)) {
+        const li = document.createElement('li');
+        if (suggestion && suggestion.icao && a.icao === suggestion.icao) li.className = 'suggested';
+        const dist = Number.isFinite(a.distKm) ? ' · à ' + Math.round(a.distKm) + ' km de la trace' : '';
+        li.textContent = (a.iata || a.icao) + ' — ' + a.name + ' (' + a.icao + ')' + dist;
+        li.addEventListener('click', () => {
+          els.airportDialog.classList.add('hidden');
+          resolve(a);
+        });
+        els.airportList.appendChild(li);
+      }
+    };
+    render('');
+    els.airportSearch.value = '';
+    const onSearch = () => render(els.airportSearch.value);
+    const onCancel = () => {
+      els.airportSearch.removeEventListener('input', onSearch);
+      els.airportCancel.removeEventListener('click', onCancel);
+      els.airportDialog.classList.add('hidden');
+      resolve(null);
+    };
+    els.airportSearch.removeEventListener('input', onSearch);
+    els.airportCancel.removeEventListener('click', onCancel);
+    els.airportSearch.addEventListener('input', onSearch);
+    els.airportCancel.addEventListener('click', onCancel);
+    els.airportDialog.classList.remove('hidden');
+  });
+}
+
+async function resolveEndpointAirport(routePlace, endpoint, role) {
+  if (routePlace && Number.isFinite(routePlace.lat) && Number.isFinite(routePlace.lon)
+    && Number.isFinite(endpoint.lat) && Number.isFinite(endpoint.lon)
+    && haversineKm(routePlace.lat, routePlace.lon, endpoint.lat, endpoint.lon) < AIRPORT_CONFIRM_KM) {
+    return routePlace;
+  }
+  const near = nearestAirport(endpoint.lat, endpoint.lon, AIRPORT_CONFIRM_KM);
+  if (near) return near;
+  const chosen = await askAirport(role, endpoint, routePlace);
+  return chosen || routePlace || null;
+}
+
 const IATA_DB_URL = 'https://davidmegginson.github.io/ourairports-data/airports.csv';
 const IATA_DB_KEY = 'carnet-de-vol.iata-db';
-const IATA_DB_VERSION = '2';
+const IATA_DB_VERSION = '3';
 let iataDb = null;
 let iataDbPromise = null;
 
@@ -226,10 +317,11 @@ function parseIataRows(text) {
         const lat = parseFloat(row[4]);
         const lon = parseFloat(row[5]);
         const sched = row[11].trim() === 'yes' ? 1 : 0;
+        const name = row[3].trim();
         const ident = row[1].trim().toUpperCase();
         const gps = row[12].trim().toUpperCase();
-        if (/^[A-Z0-9]{4}$/.test(ident)) map[ident] = [iata, ident, lat, lon, sched];
-        if (/^[A-Z0-9]{4}$/.test(gps) && gps !== ident) map[gps] = [iata, gps, lat, lon, sched];
+        if (/^[A-Z0-9]{4}$/.test(ident)) map[ident] = [iata, ident, lat, lon, sched, name];
+        if (/^[A-Z0-9]{4}$/.test(gps) && gps !== ident) map[gps] = [iata, gps, lat, lon, sched, name];
       }
     }
     row = [];
@@ -720,10 +812,10 @@ function utcDayStart(dateStr) {
 async function saveLegAsFlight(leg, meta) {
   const startPt = leg.points[0];
   const endPt = leg.points[leg.points.length - 1];
-  const depNear = nearestAirport(startPt.lat, startPt.lon, 80);
-  const arrNear = nearestAirport(endPt.lat, endPt.lon, 80);
-  const origin = depNear || { icao: meta.depIcao, iata: (meta.depIata || '').length === 3 ? meta.depIata : toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon };
-  const destination = arrNear || { icao: meta.arrIcao, iata: (meta.arrIata || '').length === 3 ? meta.arrIata : toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon };
+  const routeOrigin = { icao: meta.depIcao, iata: (meta.depIata || '').length === 3 ? meta.depIata : toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon };
+  const routeDest = { icao: meta.arrIcao, iata: (meta.arrIata || '').length === 3 ? meta.arrIata : toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon };
+  const origin = (await resolveEndpointAirport(routeOrigin, startPt, 'dep')) || routeOrigin;
+  const destination = (await resolveEndpointAirport(routeDest, endPt, 'arr')) || routeDest;
   const record = {
     id: meta.norm + '-' + meta.dateStr + '-' + meta.hex + '-' + Math.round(leg.start),
     callsign: meta.callsignInput,
@@ -1560,20 +1652,54 @@ async function toggle3dView(on) {
 async function repairStoredAirports() {
   if (!iataDb) return;
   let repaired = 0;
+  let changed = false;
+  const asks = [];
   for (const f of flights) {
     if (!Array.isArray(f.path) || f.path.length < 2) continue;
     const startPt = f.path[0];
     const endPt = f.path[f.path.length - 1];
-    const depNear = nearestAirport(startPt[1], startPt[2], 80);
-    const arrNear = nearestAirport(endPt[1], endPt[2], 80);
     const origin = f.origin || {};
     const destination = f.destination || {};
-    const originBad = depNear && (!Number.isFinite(origin.lat) || haversineKm(origin.lat, origin.lon, startPt[1], startPt[2]) > 80);
-    const destBad = arrNear && (!Number.isFinite(destination.lat) || haversineKm(destination.lat, destination.lon, endPt[1], endPt[2]) > 80);
-    if (!originBad && !destBad) continue;
+    const originDist = Number.isFinite(origin.lat) ? haversineKm(origin.lat, origin.lon, startPt[1], startPt[2]) : Infinity;
+    const destDist = Number.isFinite(destination.lat) ? haversineKm(destination.lat, destination.lon, endPt[1], endPt[2]) : Infinity;
     const fixed = Object.assign({}, f);
-    if (originBad) fixed.origin = { icao: depNear.icao, iata: depNear.iata, lat: depNear.lat, lon: depNear.lon };
-    if (destBad) fixed.destination = { icao: arrNear.icao, iata: arrNear.iata, lat: arrNear.lat, lon: arrNear.lon };
+    if (originDist >= AIRPORT_CONFIRM_KM) {
+      const near = nearestAirport(startPt[1], startPt[2], AIRPORT_CONFIRM_KM);
+      if (near) {
+        fixed.origin = { icao: near.icao, iata: near.iata, lat: near.lat, lon: near.lon };
+        changed = true;
+      } else {
+        asks.push({ flight: f, role: 'dep', endpoint: { lat: startPt[1], lon: startPt[2] } });
+      }
+    }
+    if (destDist >= AIRPORT_CONFIRM_KM) {
+      const near = nearestAirport(endPt[1], endPt[2], AIRPORT_CONFIRM_KM);
+      if (near) {
+        fixed.destination = { icao: near.icao, iata: near.iata, lat: near.lat, lon: near.lon };
+        changed = true;
+      } else {
+        asks.push({ flight: f, role: 'arr', endpoint: { lat: endPt[1], lon: endPt[2] } });
+      }
+    }
+    if (changed) {
+      try {
+        await dbPutMany([fixed]);
+        repaired++;
+      } catch (e) { /* on retentera au prochain démarrage */ }
+      changed = false;
+    }
+  }
+  for (const task of asks) {
+    const skipKey = 'carnet-de-vol.repair-skip-' + task.flight.id + '-' + task.role;
+    if (localStorage.getItem(skipKey)) continue;
+    const chosen = await askAirport(task.role, task.endpoint, null);
+    if (!chosen) {
+      try { localStorage.setItem(skipKey, '1'); } catch (e) { /* pas grave */ }
+      continue;
+    }
+    const fixed = Object.assign({}, task.flight);
+    const place = { icao: chosen.icao, iata: chosen.iata, lat: chosen.lat, lon: chosen.lon };
+    if (task.role === 'dep') fixed.origin = place; else fixed.destination = place;
     try {
       await dbPutMany([fixed]);
       repaired++;
@@ -1581,7 +1707,9 @@ async function repairStoredAirports() {
   }
   if (repaired) {
     flights = (await dbAll()).sort((a, b) => (b.date + (b.firstSeen || '')).localeCompare(a.date + (a.firstSeen || '')));
-    setStatus(repaired + (repaired > 1 ? ' vols réparés' : ' vol réparé') + ' : aéroports corrigés d\'après les traces.', 'success');
+    renderList();
+    drawMap();
+    setStatus(repaired + (repaired > 1 ? ' vols réparés' : ' vol réparé') + ' : aéroports corrigés.', 'success');
   }
 }
 
