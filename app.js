@@ -180,13 +180,35 @@ function toIataOrIcao(code) {
   const c = (code || '').trim().toUpperCase();
   const a = airportByIcao.get(c) || airportByIata.get(c);
   if (a && a.iata) return a.iata;
-  if (iataDb && c.length === 4 && iataDb[c]) return iataDb[c];
+  if (iataDb && c.length === 4 && iataDb[c]) return iataDb[c][0];
   return c;
+}
+
+function nearestAirport(lat, lon, maxKm) {
+  if (!iataDb || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  let bestSched = null;
+  let bestSchedD = maxKm;
+  let bestAny = null;
+  let bestAnyD = maxKm;
+  for (const code in iataDb) {
+    const v = iataDb[code];
+    if (!Array.isArray(v) || !Number.isFinite(v[2]) || !Number.isFinite(v[3])) continue;
+    const d = haversineKm(lat, lon, v[2], v[3]);
+    if (v[4] && d < bestSchedD) {
+      bestSchedD = d;
+      bestSched = { icao: v[1], iata: v[0], lat: v[2], lon: v[3] };
+    }
+    if (d < bestAnyD) {
+      bestAnyD = d;
+      bestAny = { icao: v[1], iata: v[0], lat: v[2], lon: v[3] };
+    }
+  }
+  return bestSched || bestAny;
 }
 
 const IATA_DB_URL = 'https://davidmegginson.github.io/ourairports-data/airports.csv';
 const IATA_DB_KEY = 'carnet-de-vol.iata-db';
-const IATA_DB_VERSION = '1';
+const IATA_DB_VERSION = '2';
 let iataDb = null;
 let iataDbPromise = null;
 
@@ -201,10 +223,13 @@ function parseIataRows(text) {
     if (row.length > 13) {
       const iata = row[13].trim().toUpperCase();
       if (/^[A-Z0-9]{3}$/.test(iata)) {
+        const lat = parseFloat(row[4]);
+        const lon = parseFloat(row[5]);
+        const sched = row[11].trim() === 'yes' ? 1 : 0;
         const ident = row[1].trim().toUpperCase();
         const gps = row[12].trim().toUpperCase();
-        if (/^[A-Z0-9]{4}$/.test(ident)) map[ident] = iata;
-        if (/^[A-Z0-9]{4}$/.test(gps)) map[gps] = iata;
+        if (/^[A-Z0-9]{4}$/.test(ident)) map[ident] = [iata, ident, lat, lon, sched];
+        if (/^[A-Z0-9]{4}$/.test(gps) && gps !== ident) map[gps] = [iata, gps, lat, lon, sched];
       }
     }
     row = [];
@@ -258,8 +283,8 @@ function airportLabel(place) {
   const a = airportByIcao.get(icao.toUpperCase()) || airportByIata.get(iata.toUpperCase());
   if (a && a.iata) return a.iata;
   if (iataDb) {
-    if (icao.length === 4 && iataDb[icao.toUpperCase()]) return iataDb[icao.toUpperCase()];
-    if (iata.length === 4 && iataDb[iata.toUpperCase()]) return iataDb[iata.toUpperCase()];
+    if (icao.length === 4 && iataDb[icao.toUpperCase()]) return iataDb[icao.toUpperCase()][0];
+    if (iata.length === 4 && iataDb[iata.toUpperCase()]) return iataDb[iata.toUpperCase()][0];
   }
   return iata || icao || '?';
 }
@@ -693,6 +718,12 @@ function utcDayStart(dateStr) {
 }
 
 async function saveLegAsFlight(leg, meta) {
+  const startPt = leg.points[0];
+  const endPt = leg.points[leg.points.length - 1];
+  const depNear = nearestAirport(startPt.lat, startPt.lon, 80);
+  const arrNear = nearestAirport(endPt.lat, endPt.lon, 80);
+  const origin = depNear || { icao: meta.depIcao, iata: (meta.depIata || '').length === 3 ? meta.depIata : toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon };
+  const destination = arrNear || { icao: meta.arrIcao, iata: (meta.arrIata || '').length === 3 ? meta.arrIata : toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon };
   const record = {
     id: meta.norm + '-' + meta.dateStr + '-' + meta.hex + '-' + Math.round(leg.start),
     callsign: meta.callsignInput,
@@ -702,8 +733,8 @@ async function saveLegAsFlight(leg, meta) {
     registration: meta.registration,
     aircraftType: meta.aircraftType || null,
     airline: meta.airline || null,
-    origin: { icao: meta.depIcao, iata: (meta.depIata || '').length === 3 ? meta.depIata : toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon },
-    destination: { icao: meta.arrIcao, iata: (meta.arrIata || '').length === 3 ? meta.arrIata : toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon },
+    origin: { icao: origin.icao || '', iata: origin.iata || '', lat: origin.lat, lon: origin.lon },
+    destination: { icao: destination.icao || '', iata: destination.iata || '', lat: destination.lat, lon: destination.lon },
     firstSeen: Math.round(leg.start),
     lastSeen: Math.round(leg.end),
     path: leg.points.map((p) => [Math.round(p.t), p.lat, p.lon, p.alt, 0, false]),
@@ -745,11 +776,15 @@ function legMatchesRoute(leg, meta) {
 }
 
 function legRouteLabel(leg, meta) {
-  const dep = legNear(leg, meta.originLat, meta.originLon, 'start') ? meta.depIcao
-    : (legNear(leg, meta.destLat, meta.destLon, 'start') ? meta.arrIcao : '?');
-  const arr = legNear(leg, meta.destLat, meta.destLon, 'end') ? meta.arrIcao
-    : (legNear(leg, meta.originLat, meta.originLon, 'end') ? meta.depIcao : '?');
-  return toIataOrIcao(dep) + ' → ' + toIataOrIcao(arr);
+  const startPt = leg.points[0];
+  const endPt = leg.points[leg.points.length - 1];
+  const dep = legNear(leg, meta.originLat, meta.originLon, 'start')
+    ? { icao: meta.depIcao, iata: meta.depIata }
+    : (nearestAirport(startPt.lat, startPt.lon, 80) || { icao: meta.depIcao, iata: meta.depIata });
+  const arr = legNear(leg, meta.destLat, meta.destLon, 'end')
+    ? { icao: meta.arrIcao, iata: meta.arrIata }
+    : (nearestAirport(endPt.lat, endPt.lon, 80) || { icao: meta.arrIcao, iata: meta.arrIata });
+  return airportLabel(dep) + ' → ' + airportLabel(arr);
 }
 
 const chooserQueue = [];
@@ -1522,6 +1557,34 @@ async function toggle3dView(on) {
   }
 }
 
+async function repairStoredAirports() {
+  if (!iataDb) return;
+  let repaired = 0;
+  for (const f of flights) {
+    if (!Array.isArray(f.path) || f.path.length < 2) continue;
+    const startPt = f.path[0];
+    const endPt = f.path[f.path.length - 1];
+    const depNear = nearestAirport(startPt[1], startPt[2], 80);
+    const arrNear = nearestAirport(endPt[1], endPt[2], 80);
+    const origin = f.origin || {};
+    const destination = f.destination || {};
+    const originBad = depNear && (!Number.isFinite(origin.lat) || haversineKm(origin.lat, origin.lon, startPt[1], startPt[2]) > 80);
+    const destBad = arrNear && (!Number.isFinite(destination.lat) || haversineKm(destination.lat, destination.lon, endPt[1], endPt[2]) > 80);
+    if (!originBad && !destBad) continue;
+    const fixed = Object.assign({}, f);
+    if (originBad) fixed.origin = { icao: depNear.icao, iata: depNear.iata, lat: depNear.lat, lon: depNear.lon };
+    if (destBad) fixed.destination = { icao: arrNear.icao, iata: arrNear.iata, lat: arrNear.lat, lon: arrNear.lon };
+    try {
+      await dbPutMany([fixed]);
+      repaired++;
+    } catch (e) { /* on retentera au prochain démarrage */ }
+  }
+  if (repaired) {
+    flights = (await dbAll()).sort((a, b) => (b.date + (b.firstSeen || '')).localeCompare(a.date + (a.firstSeen || '')));
+    setStatus(repaired + (repaired > 1 ? ' vols réparés' : ' vol réparé') + ' : aéroports corrigés d\'après les traces.', 'success');
+  }
+}
+
 async function reloadFlights() {
   flights = (await dbAll()).sort((a, b) => (b.date + (b.firstSeen || '')).localeCompare(a.date + (a.firstSeen || '')));
   visibleIds = loadVisible();
@@ -1619,8 +1682,9 @@ function init() {
   });
   loadDeleted();
   reloadFlights().then(() => syncFlights(true));
-  loadIataDb().then(() => {
+  loadIataDb().then(async () => {
     if (iataDb) {
+      await repairStoredAirports();
       renderList();
       drawMap();
     }
