@@ -1015,8 +1015,12 @@ function loadLastRoute() {
     if (saved && saved.from && saved.to) {
       els.searchFrom.value = saved.from;
       els.searchTo.value = saved.to;
+    } else {
+      els.searchFrom.value = 'ORY';
     }
-  } catch (e) { /* sans gravité */ }
+  } catch (e) {
+    els.searchFrom.value = 'ORY';
+  }
 }
 
 async function handleSearch(event) {
@@ -2155,7 +2159,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '49';
+const APP_VERSION = '50';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
