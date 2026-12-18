@@ -160,6 +160,9 @@ const els = {
   chartCanvas: document.getElementById('chart-canvas'),
   chartNote: document.getElementById('chart-note'),
   chartClose: document.getElementById('chart-close'),
+  searchFrom: document.getElementById('search-from'),
+  searchTo: document.getElementById('search-to'),
+  searchSwap: document.getElementById('search-swap'),
   dirMode: document.getElementById('dir-mode'),
   shadeMode: document.getElementById('shade-mode'),
   btnExport: document.getElementById('btn-export'),
@@ -847,8 +850,15 @@ async function saveLegAsFlight(leg, meta) {
   const endPt = leg.points[leg.points.length - 1];
   const routeOrigin = { icao: meta.depIcao, iata: (meta.depIata || '').length === 3 ? meta.depIata : toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon };
   const routeDest = { icao: meta.arrIcao, iata: (meta.arrIata || '').length === 3 ? meta.arrIata : toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon };
-  const origin = (await resolveEndpointAirport(routeOrigin, startPt, 'dep')) || routeOrigin;
-  const destination = (await resolveEndpointAirport(routeDest, endPt, 'arr')) || routeDest;
+  let origin;
+  let destination;
+  if (meta.userRoute && meta.userOrigin && meta.userDest) {
+    origin = meta.userOrigin;
+    destination = meta.userDest;
+  } else {
+    origin = (await resolveEndpointAirport(routeOrigin, startPt, 'dep')) || routeOrigin;
+    destination = (await resolveEndpointAirport(routeDest, endPt, 'arr')) || routeDest;
+  }
   const record = {
     id: meta.norm + '-' + meta.dateStr + '-' + meta.hex + '-' + Math.round(leg.start),
     callsign: meta.callsignInput,
@@ -896,6 +906,10 @@ function legNear(leg, lat, lon, position) {
 }
 
 function legMatchesRoute(leg, meta) {
+  if (meta.userRoute) {
+    return legNear(leg, meta.originLat, meta.originLon, 'start') &&
+      !legNear(leg, meta.originLat, meta.originLon, 'end');
+  }
   return legNear(leg, meta.originLat, meta.originLon, 'start') &&
     legNear(leg, meta.destLat, meta.destLon, 'end');
 }
@@ -903,6 +917,12 @@ function legMatchesRoute(leg, meta) {
 function legRouteLabel(leg, meta) {
   const startPt = leg.points[0];
   const endPt = leg.points[leg.points.length - 1];
+  if (meta.userRoute) {
+    const dep = legNear(leg, meta.destLat, meta.destLon, 'start') ? meta.arrIata : meta.depIata;
+    const arr = legNear(leg, meta.destLat, meta.destLon, 'end') ? meta.arrIata
+      : (legNear(leg, meta.originLat, meta.originLon, 'end') ? meta.depIata : meta.arrIata);
+    return (dep || '?') + ' → ' + (arr || '?');
+  }
   const dep = legNear(leg, meta.originLat, meta.originLon, 'start')
     ? { icao: meta.depIcao, iata: meta.depIata }
     : (nearestAirport(startPt.lat, startPt.lon, 80) || { icao: meta.depIcao, iata: meta.depIata });
@@ -963,6 +983,42 @@ async function lookupRoute(callsign) {
   }
 }
 
+function findAirportByCode(code) {
+  const c = (code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{3,4}$/.test(c)) return null;
+  if (iataDb) {
+    const v = iataDb[c];
+    if (Array.isArray(v) && Number.isFinite(v[2]) && Number.isFinite(v[3])) {
+      return { icao: v[1], iata: v[0], lat: v[2], lon: v[3] };
+    }
+    for (const k in iataDb) {
+      const w = iataDb[k];
+      if (Array.isArray(w) && w[0] === c && Number.isFinite(w[2]) && Number.isFinite(w[3])) {
+        return { icao: w[1], iata: w[0], lat: w[2], lon: w[3] };
+      }
+    }
+  }
+  const a = airportByIcao.get(c) || airportByIata.get(c);
+  if (a) return { icao: a.icao, iata: a.iata || c, lat: null, lon: null };
+  return null;
+}
+
+const LAST_ROUTE_KEY = 'carnet-de-vol.last-route';
+
+function saveLastRoute(from, to) {
+  try { localStorage.setItem(LAST_ROUTE_KEY, JSON.stringify({ from, to })); } catch (e) { /* sans gravité */ }
+}
+
+function loadLastRoute() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_ROUTE_KEY) || 'null');
+    if (saved && saved.from && saved.to) {
+      els.searchFrom.value = saved.from;
+      els.searchTo.value = saved.to;
+    }
+  } catch (e) { /* sans gravité */ }
+}
+
 async function handleSearch(event) {
   event.preventDefault();
   const raw = els.callsign.value.trim();
@@ -1006,6 +1062,37 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       destLat: route && route.destination ? route.destination.latitude : null,
       destLon: route && route.destination ? route.destination.longitude : null,
     };
+    const fromInput = els.searchFrom.value.trim().toUpperCase();
+    const toInput = els.searchTo.value.trim().toUpperCase();
+    if (fromInput || toInput) {
+      if (!fromInput || !toInput) {
+        setStatus(prefix + 'Renseignez les deux aéroports (Départ et Arrivée), ou aucun des deux.', 'error');
+        return;
+      }
+      await loadIataDb();
+      const depApt = findAirportByCode(fromInput);
+      const arrApt = findAirportByCode(toInput);
+      if (!depApt) {
+        setStatus(prefix + 'Aéroport de départ « ' + fromInput + ' » inconnu : vérifiez le code (3 lettres, ex. ORY).', 'error');
+        return;
+      }
+      if (!arrApt) {
+        setStatus(prefix + 'Aéroport d\'arrivée « ' + toInput + ' » inconnu : vérifiez le code (3 lettres, ex. AGA).', 'error');
+        return;
+      }
+      meta.depIcao = depApt.icao || '';
+      meta.depIata = depApt.iata || fromInput;
+      meta.originLat = depApt.lat;
+      meta.originLon = depApt.lon;
+      meta.arrIcao = arrApt.icao || '';
+      meta.arrIata = arrApt.iata || toInput;
+      meta.destLat = arrApt.lat;
+      meta.destLon = arrApt.lon;
+      meta.userRoute = true;
+      meta.userOrigin = { icao: meta.depIcao, iata: meta.depIata, lat: depApt.lat, lon: depApt.lon };
+      meta.userDest = { icao: meta.arrIcao, iata: meta.arrIata, lat: arrApt.lat, lon: arrApt.lon };
+      saveLastRoute(fromInput, toInput);
+    }
     const liveCandidates = [norm];
     if (route && route.callsignIcao) liveCandidates.push(normalizeCallsign(route.callsignIcao));
 
@@ -2068,7 +2155,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '48';
+const APP_VERSION = '49';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2112,6 +2199,12 @@ function init() {
   els.chartClose.addEventListener('click', () => {
     els.chartOverlay.classList.add('hidden');
   });
+  els.searchSwap.addEventListener('click', () => {
+    const tmp = els.searchFrom.value;
+    els.searchFrom.value = els.searchTo.value;
+    els.searchTo.value = tmp;
+  });
+  loadLastRoute();
   els.sortDir.addEventListener('click', () => {
     sortDir = sortDir === 'asc' ? 'desc' : 'asc';
     localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey, dir: sortDir }));

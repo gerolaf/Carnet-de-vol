@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2563eb">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=48">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=48">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=49">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=49">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css?v=40">
 </head>
@@ -30,6 +30,17 @@
         <input id="callsign" placeholder="AF1234 — plusieurs : AF1234, AF5678" required>
         <label for="date">Date du vol</label>
         <input type="date" id="date" required>
+        <div class="route-row">
+          <div class="filter-field">
+            <label for="search-from">Départ</label>
+            <input id="search-from" placeholder="ORY" maxlength="4" autocomplete="off">
+          </div>
+          <button type="button" id="search-swap" title="Inverser départ et arrivée">⇄</button>
+          <div class="filter-field">
+            <label for="search-to">Arrivée</label>
+            <input id="search-to" placeholder="AGA" maxlength="4" autocomplete="off">
+          </div>
+        </div>
         <label for="reg">Immatriculation de l'avion (facultatif — l'app la mémorise)</label>
         <input id="reg" placeholder="F-HTUX">
         <button type="submit" id="btn-search">Télécharger la trace</button>
@@ -117,6 +128,7 @@
         <summary>Aide</summary>
         <ul>
           <li>Le numéro de vol peut s'écrire en format IATA (<code>AF1234</code>) ou ICAO (<code>AFR1234</code>).</li>
+          <li>Renseignez <strong>Départ</strong> et <strong>Arrivée</strong> (codes à 3 lettres) : l'app utilise alors ces aéroports, sans deviner — conseillé, surtout si la base de numéros de vol se trompe.</li>
           <li>Recherchez chaque vol <strong>le jour même, idéalement juste après l'atterrissage</strong> : c'est là que l'avion est encore visible des réseaux ADS-B, et le formulaire suffit (n° + date).</li>
           <li>Si l'avion n'est plus visible, ajoutez simplement son immatriculation : l'app la mémorise pour les prochaines fois.</li>
           <li>Vos données restent dans ce navigateur. Utilisez Exporter/Importer pour les sauvegarder ou les transférer.</li>

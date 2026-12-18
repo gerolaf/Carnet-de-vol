@@ -372,6 +372,45 @@ details[open] summary { margin-bottom: 0.5rem; }
   cursor: pointer;
 }
 
+.route-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.route-row .filter-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.route-row .filter-field label {
+  font-size: 0.75rem;
+  color: var(--muted, #888);
+}
+
+.route-row .filter-field input {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  background: var(--bg, #fff);
+  color: inherit;
+  text-transform: uppercase;
+}
+
+.route-row button {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.95rem;
+  background: var(--bg, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+
 .airport-label {
   background: none;
   border: none;
