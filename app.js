@@ -819,10 +819,13 @@ function segmentLegs(points) {
     if (current.length) {
       const q = current[current.length - 1];
       const gap = p.t - q.t;
-      const airborneBoth = q.alt !== null && q.alt > AIRBORNE_FT && p.alt !== null && p.alt > AIRBORNE_FT;
-      if (gap > 45 * 60 || (gap > 15 * 60 && !airborneBoth)) {
-        legs.push(current);
-        current = [];
+      if (gap > 15 * 60) {
+        const airborneBoth = q.alt !== null && q.alt > AIRBORNE_FT && p.alt !== null && p.alt > AIRBORNE_FT;
+        const movedKm = haversineKm(q.lat, q.lon, p.lat, p.lon);
+        if (!airborneBoth || movedKm < 80) {
+          legs.push(current);
+          current = [];
+        }
       }
     }
     current.push(p);
@@ -836,7 +839,7 @@ function segmentLegs(points) {
 
 function utcDayStart(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d) / 1000);
+  return Math.floor(new Date(y, m - 1, d).getTime() / 1000);
 }
 
 async function saveLegAsFlight(leg, meta) {
@@ -2065,7 +2068,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '47';
+const APP_VERSION = '48';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
