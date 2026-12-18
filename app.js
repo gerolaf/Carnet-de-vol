@@ -1375,11 +1375,12 @@ function updateLegend() {
       + '<em>altitude : basse → haute</em>';
   } else if (dirMode === 'pair' && metricOn) {
     const scale = metricScale(shadeMode);
-    legendEl.title = 'Jaune-vert = aller, orange/rose = retour ; la nuance suit la ' + label + '.';
-    legendEl.innerHTML = '<span><i style="background:' + lerpColor(ALLER_LIGHT, ALLER_DARK, 0.5) + '"></i>Aller</span>'
-      + '<span><i style="background:' + lerpColor(RETOUR_LIGHT, RETOUR_DARK, 0.5) + '"></i>Retour</span>'
-      + '<span class="legend-bar" style="background:' + rampCssGradient(VALUE_RAMP) + '"></span>'
-      + '<em>' + label + ' : ' + rangeText(scale) + '</em>';
+    const grad = (a, b) => 'linear-gradient(90deg, rgb(' + a.join(',') + '), rgb(' + b.join(',') + '))';
+    legendEl.title = 'Barre du haut : aller (jaune-vert → vert). Barre du bas : retour (orange → rose). La nuance suit la ' + label + '.';
+    legendEl.innerHTML = '<span class="legend-bar" style="background:' + grad(ALLER_LIGHT, ALLER_DARK) + '"></span>'
+      + '<em>aller : ' + rangeText(scale) + '</em>'
+      + '<span class="legend-bar" style="background:' + grad(RETOUR_LIGHT, RETOUR_DARK) + '"></span>'
+      + '<em>retour : ' + rangeText(scale) + '</em>';
   } else if (dirMode === 'pair') {
     legendEl.title = 'Jaune-vert = aller (au départ de votre aéroport principal), orange/rose = retour.';
     legendEl.innerHTML = '<span><i style="background:' + lerpColor(ALLER_LIGHT, ALLER_DARK, 0.5) + '"></i>Aller</span>'
@@ -2064,7 +2065,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
