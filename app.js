@@ -810,13 +810,20 @@ function parseAdsbLolPoints(data) {
   return points;
 }
 
+const AIRBORNE_FT = 300;
+
 function segmentLegs(points) {
   const legs = [];
   let current = [];
   for (const p of points) {
-    if (current.length && p.t - current[current.length - 1].t > 15 * 60) {
-      legs.push(current);
-      current = [];
+    if (current.length) {
+      const q = current[current.length - 1];
+      const gap = p.t - q.t;
+      const airborneBoth = q.alt !== null && q.alt > AIRBORNE_FT && p.alt !== null && p.alt > AIRBORNE_FT;
+      if (gap > 45 * 60 || (gap > 15 * 60 && !airborneBoth)) {
+        legs.push(current);
+        current = [];
+      }
     }
     current.push(p);
   }
@@ -2057,7 +2064,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '45';
+const APP_VERSION = '46';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
