@@ -413,28 +413,40 @@ details[open] summary { margin-bottom: 0.5rem; }
 }
 
 .route-row .filter-field label {
-  font-size: 0.75rem;
-  color: var(--muted, #888);
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
 .route-row .filter-field input {
-  padding: 0.35rem 0.5rem;
+  padding: 0.5rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   background: var(--bg, #fff);
   color: inherit;
   text-transform: uppercase;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .route-row button {
-  padding: 0.45rem 0.7rem;
+  padding: 0.5rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 0.95rem;
   background: var(--bg, #fff);
   color: inherit;
   cursor: pointer;
+}
+
+.map-legend { flex-wrap: wrap; max-width: 92vw; }
+
+.legend-row { display: flex; align-items: center; gap: 0.35rem; }
+.legend-row .legend-bar { min-width: 110px; margin: 3px 0; }
+
+@media (max-width: 700px) {
+  .map-legend { gap: 0.4rem; }
+  .legend-row .legend-bar { min-width: 80px; }
 }
 
 .airport-label {
