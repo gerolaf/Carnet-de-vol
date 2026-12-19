@@ -1,15 +1,14 @@
-const CACHE = 'carnet-de-vol-v55';
+const CACHE = 'carnet-de-vol-v56';
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=55',
-  './style.css?v=55',
+  './app.js?v=56',
+  './style.css?v=56',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js',
 ];
 const NETWORK_ONLY = [
   'api.adsbdb.com',

@@ -116,7 +116,6 @@ let visibleIds = new Set();
 let deletedIds = new Map();
 let map = null;
 let traceLayer = null;
-let heatLayer = null;
 let legendEl = null;
 let map3d = null;
 let map3dReady = null;
@@ -1756,23 +1755,17 @@ function initMap() {
 
 function drawMap() {
   traceLayer.clearLayers();
-  if (heatLayer) {
-    map.removeLayer(heatLayer);
-    heatLayer = null;
-  }
   if (map3d && els.map3d.classList.contains('hidden') === false) drawMap3dData();
 
   const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
   if (legendEl) legendEl.style.display = heatOn ? 'none' : '';
   const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
-  const allPoints = [];
   const bounds = [];
   const airports = new Map();
 
   shown.forEach((f) => {
     const pts = pathPoints(f);
-    allPoints.push(...pts.map((p) => [p[0], p[1], 1]));
     if (pts.length) bounds.push(...pts);
     [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
@@ -1822,27 +1815,18 @@ function drawMap() {
           }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
         }
       });
+    } else if (pts.length) {
+      L.polyline(pts, {
+        color: '#e8590c',
+        weight: 3,
+        opacity: 0.22,
+        lineCap: 'round',
+        lineJoin: 'round',
+      })
+        .bindTooltip(f.callsign + ' · ' + f.date)
+        .addTo(traceLayer);
     }
   });
-
-  if (heatOn && allPoints.length) {
-    heatLayer = L.heatLayer(allPoints, {
-      radius: 7,
-      blur: 2,
-      maxZoom: 10,
-      minOpacity: 0.35,
-      max: 3,
-      gradient: {
-        0.0: '#251960',
-        0.2: '#4524a0',
-        0.4: '#7b2fa8',
-        0.6: '#c03a83',
-        0.75: '#ee5566',
-        0.9: '#f98e5f',
-        1.0: '#f9d45c',
-      },
-    }).addTo(map);
-  }
 
   if (bounds.length) {
     map.fitBounds(L.latLngBounds(bounds).pad(0.05));
@@ -2185,7 +2169,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '55';
+const APP_VERSION = '56';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
