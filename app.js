@@ -1501,23 +1501,22 @@ function heatCellsOfSeg(seg) {
   return cells;
 }
 
-function filamentColorRgb(count) {
+function filamentColorRgb(t) {
   const stops = [
-    [1, [255, 122, 0]],
-    [2, [255, 180, 0]],
-    [3, [255, 224, 102]],
-    [4, [255, 241, 194]],
-    [6, [255, 255, 255]],
+    [0, [255, 69, 0]],
+    [0.45, [255, 200, 0]],
+    [0.75, [255, 246, 130]],
+    [1, [255, 255, 255]],
   ];
-  if (count <= stops[0][0]) return stops[0][1].slice();
+  if (t <= 0) return stops[0][1].slice();
   for (let i = 1; i < stops.length; i++) {
-    if (count <= stops[i][0]) {
-      const c0 = stops[i - 1][0];
-      const c1 = stops[i][0];
+    if (t <= stops[i][0]) {
+      const t0 = stops[i - 1][0];
+      const t1 = stops[i][0];
       const a = stops[i - 1][1];
       const b = stops[i][1];
-      const t = (count - c0) / (c1 - c0);
-      return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * t));
+      const k = (t - t0) / (t1 - t0);
+      return [0, 1, 2].map((c) => Math.round(a[c] + (b[c] - a[c]) * k));
     }
   }
   return stops[stops.length - 1][1].slice();
@@ -1884,11 +1883,19 @@ function drawMap() {
 
   if (heatOn) {
     const renderer = L.canvas({ padding: 0.3 });
-    heatSegmentsAll(shown).forEach((segs, idx) => {
+    const allSegs = heatSegmentsAll(shown);
+    let maxCount = 1;
+    for (const segs of allSegs) {
+      for (const seg of segs) {
+        if (seg.count > maxCount) maxCount = seg.count;
+      }
+    }
+    allSegs.forEach((segs, idx) => {
       const f = shown[idx];
       for (const seg of segs) {
+        const t = maxCount > 1 ? (seg.count - 1) / (maxCount - 1) : 0;
         L.polyline([seg.a, seg.b], {
-          color: 'rgb(' + filamentColorRgb(seg.count).join(',') + ')',
+          color: 'rgb(' + filamentColorRgb(t).join(',') + ')',
           weight: 2,
           opacity: 1,
           renderer,
@@ -2240,7 +2247,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '57';
+const APP_VERSION = '58';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
