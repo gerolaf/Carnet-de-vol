@@ -1827,11 +1827,11 @@ function drawMap() {
 
   if (heatOn && allPoints.length) {
     heatLayer = L.heatLayer(allPoints, {
-      radius: 9,
-      blur: 12,
-      maxZoom: 9,
-      minOpacity: 0.2,
-      max: 3,
+      radius: 4,
+      blur: 3,
+      maxZoom: 10,
+      minOpacity: 0.06,
+      max: 5,
       gradient: {
         0.0: '#251960',
         0.2: '#4524a0',
@@ -2185,7 +2185,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '53';
+const APP_VERSION = '54';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
