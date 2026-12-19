@@ -1489,6 +1489,70 @@ function updateLegend() {
   }
 }
 
+const HEAT_CELL = 0.02;
+
+function heatCellsOfSeg(seg) {
+  const cells = new Set();
+  const lats = [seg[0][0], seg[1][0], (seg[0][0] + seg[1][0]) / 2];
+  const lons = [seg[0][1], seg[1][1], (seg[0][1] + seg[1][1]) / 2];
+  for (let k = 0; k < 3; k++) {
+    cells.add(Math.round(lats[k] / HEAT_CELL) + ':' + Math.round(lons[k] / HEAT_CELL));
+  }
+  return cells;
+}
+
+function filamentColorRgb(count) {
+  const stops = [
+    [1, [255, 122, 0]],
+    [2, [255, 180, 0]],
+    [3, [255, 224, 102]],
+    [4, [255, 241, 194]],
+    [6, [255, 255, 255]],
+  ];
+  if (count <= stops[0][0]) return stops[0][1].slice();
+  for (let i = 1; i < stops.length; i++) {
+    if (count <= stops[i][0]) {
+      const c0 = stops[i - 1][0];
+      const c1 = stops[i][0];
+      const a = stops[i - 1][1];
+      const b = stops[i][1];
+      const t = (count - c0) / (c1 - c0);
+      return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * t));
+    }
+  }
+  return stops[stops.length - 1][1].slice();
+}
+
+function heatSegmentsAll(list) {
+  const cellFlights = new Map();
+  const perFlight = list.map((f) => {
+    const pts = pathPoints(f);
+    const step = Math.max(1, Math.ceil(pts.length / 400));
+    const segs = [];
+    for (let i = step; i < pts.length; i += step) {
+      segs.push([[pts[i - step][0], pts[i - step][1]], [pts[i][0], pts[i][1]]]);
+    }
+    return segs;
+  });
+  perFlight.forEach((segs, idx) => {
+    for (const seg of segs) {
+      for (const c of heatCellsOfSeg(seg)) {
+        if (!cellFlights.has(c)) cellFlights.set(c, new Set());
+        cellFlights.get(c).add(idx);
+      }
+    }
+  });
+  return perFlight.map((segs, idx) => segs.map((seg) => {
+    const seen = new Set();
+    for (const c of heatCellsOfSeg(seg)) {
+      for (const other of cellFlights.get(c) || []) {
+        if (other !== idx) seen.add(other);
+      }
+    }
+    return { a: seg[0], b: seg[1], count: seen.size + 1 };
+  }));
+}
+
 function altitudeSegments(f, cap) {
   const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]) && Number.isFinite(p[3]));
   const step = Math.max(1, Math.ceil(pts.length / (cap || 300)));
@@ -1815,18 +1879,25 @@ function drawMap() {
           }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
         }
       });
-    } else if (pts.length) {
-      L.polyline(pts, {
-        color: '#e8590c',
-        weight: 3,
-        opacity: 0.22,
-        lineCap: 'round',
-        lineJoin: 'round',
-      })
-        .bindTooltip(f.callsign + ' · ' + f.date)
-        .addTo(traceLayer);
     }
   });
+
+  if (heatOn) {
+    const renderer = L.canvas({ padding: 0.3 });
+    heatSegmentsAll(shown).forEach((segs, idx) => {
+      const f = shown[idx];
+      for (const seg of segs) {
+        L.polyline([seg.a, seg.b], {
+          color: 'rgb(' + filamentColorRgb(seg.count).join(',') + ')',
+          weight: 2,
+          opacity: 1,
+          renderer,
+        })
+          .bindTooltip(f.callsign + ' · ' + f.date)
+          .addTo(traceLayer);
+      }
+    });
+  }
 
   if (bounds.length) {
     map.fitBounds(L.latLngBounds(bounds).pad(0.05));
@@ -2169,7 +2240,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '56';
+const APP_VERSION = '57';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
