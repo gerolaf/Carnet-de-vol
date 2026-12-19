@@ -1459,7 +1459,7 @@ function rampCssGradient(stops) {
 function updateLegend() {
   if (!legendEl) return;
   const metricOn = shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist';
-  const label = shadeMode === 'speed' ? 'vitesse' : (shadeMode === 'dist' ? 'distance' : 'durée');
+  const label = shadeMode === 'speed' ? 'vitesse sol' : (shadeMode === 'dist' ? 'distance' : 'durée');
   const fmt = (v) => shadeMode === 'duration' ? formatDuration(v) : Math.round(v) + (shadeMode === 'speed' ? ' kt' : ' NM');
   const rangeText = (scale) => scale ? fmt(scale.min) + ' → ' + fmt(scale.max) : 'pas assez de vols';
   if (shadeMode === 'alt') {
@@ -1470,7 +1470,7 @@ function updateLegend() {
   } else if (dirMode === 'pair' && metricOn) {
     const scale = metricScale(shadeMode);
     const grad = (a, b) => 'linear-gradient(90deg, rgb(' + a.join(',') + '), rgb(' + b.join(',') + '))';
-    legendEl.title = 'Barre du haut : aller (jaune-vert → vert). Barre du bas : retour (orange → rose). La nuance suit la ' + label + '.';
+    legendEl.title = 'La couleur suit la vitesse sol le long de la trace : barre du haut = aller (jaune-vert → vert), barre du bas = retour (orange → rose).';
     legendEl.innerHTML = '<span class="legend-row"><span class="legend-bar" style="background:' + grad(ALLER_LIGHT, ALLER_DARK) + '"></span>'
       + '<em>aller : ' + rangeText(scale) + '</em></span>'
       + '<span class="legend-row"><span class="legend-bar" style="background:' + grad(RETOUR_LIGHT, RETOUR_DARK) + '"></span>'
@@ -1481,7 +1481,7 @@ function updateLegend() {
       + '<span><i style="background:' + lerpColor(RETOUR_LIGHT, RETOUR_DARK, 0.5) + '"></i>Retour</span>';
   } else if (metricOn) {
     const scale = metricScale(shadeMode);
-    legendEl.title = 'Du vert fluo au rose fluo : ' + label + ' du vol.';
+    legendEl.title = 'Du vert fluo au rose fluo : vitesse sol le long de la trace (comme pour l\'altitude).';
     legendEl.innerHTML = '<span class="legend-bar" style="background:' + rampCssGradient(VALUE_RAMP) + '"></span>'
       + '<em>' + label + ' : ' + rangeText(scale) + '</em>';
   } else {
@@ -1499,6 +1499,24 @@ function altitudeSegments(f, cap) {
     const b = pts[i];
     const altFt = Math.max(0, (a[3] + b[3]) / 2);
     segs.push({ a: [a[1], a[2]], b: [b[1], b[2]], color: 'rgb(' + altitudeColorRgb(altFt).join(',') + ')' });
+  }
+  return segs;
+}
+
+function speedSegments(f, scale, cap) {
+  const series = flightSeries(f);
+  const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
+  if (series.length !== pts.length || series.length < 2) return [];
+  const step = Math.max(1, Math.ceil(series.length / (cap || 300)));
+  const segs = [];
+  for (let i = step; i < series.length; i += step) {
+    const ktA = series[i - step].kt;
+    const ktB = series[i].kt;
+    if (ktA === null || ktB === null) continue;
+    const kt = (ktA + ktB) / 2;
+    const t = scale ? Math.max(0, Math.min(1, (kt - scale.min) / (scale.max - scale.min))) : 0.5;
+    const rgb = dirMode === 'pair' ? familyColorRgb(isAller(f), t) : valueRampRgb(t);
+    segs.push({ a: [pts[i - step][1], pts[i - step][2]], b: [pts[i][1], pts[i][2]], color: 'rgb(' + rgb.join(',') + ')' });
   }
   return segs;
 }
@@ -1763,9 +1781,17 @@ function drawMap() {
       }
     });
     if (!heatOn) {
-      if (shadeMode === 'alt') {
-        for (const seg of altitudeSegments(f)) {
-          L.polyline([seg.a, seg.b], { color: seg.color, weight: 2, opacity: 0.9 })
+      const instantSpeed = shadeMode === 'speed' && scale;
+      if (shadeMode === 'alt' || instantSpeed) {
+        const segs = shadeMode === 'alt' ? altitudeSegments(f) : speedSegments(f, scale);
+        if (segs.length) {
+          for (const seg of segs) {
+            L.polyline([seg.a, seg.b], { color: seg.color, weight: 2, opacity: 0.9 })
+              .bindTooltip(f.callsign + ' · ' + f.date)
+              .addTo(traceLayer);
+          }
+        } else {
+          L.polyline(pts, { color: flightColor(f, scale), weight: 2, opacity: 0.9 })
             .bindTooltip(f.callsign + ' · ' + f.date)
             .addTo(traceLayer);
         }
@@ -2159,7 +2185,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '52';
+const APP_VERSION = '53';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
