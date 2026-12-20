@@ -152,6 +152,20 @@ details[open] summary { margin-bottom: 0.5rem; }
 .flight-info { flex: 1; min-width: 0; }
 .flight-info .route { color: var(--muted); }
 
+.metric-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.metric-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
 .flight-actions { display: flex; gap: 0.3rem; flex: none; }
 .flight-actions button { padding: 0.2rem 0.45rem; font-size: 0.85rem; }
 

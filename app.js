@@ -1629,6 +1629,7 @@ function renderList() {
     : '';
   els.empty.classList.toggle('hidden', flights.length > 0);
   const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
+  const metricMax = sortKey === 'date' ? 0 : Math.max(0, ...flights.map((f) => sortValue(f, sortKey) || 0));
   sortedFlights(flights).forEach((f) => {
     const li = document.createElement('li');
     li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
@@ -1657,6 +1658,18 @@ function renderList() {
     route.textContent = from + ' → ' + to + (details ? ' · ' + details : '');
     info.appendChild(title);
     info.appendChild(route);
+
+    if (metricMax > 0) {
+      const val = sortValue(f, sortKey) || 0;
+      const bar = document.createElement('div');
+      bar.className = 'metric-bar';
+      bar.title = 'Classement : ' + (sortKey === 'nm' ? 'distance' : (sortKey === 'duration' ? 'durée' : 'vitesse moyenne'));
+      const fill = document.createElement('span');
+      fill.style.width = Math.max(3, Math.round((val / metricMax) * 100)) + '%';
+      fill.style.background = dot.style.background;
+      bar.appendChild(fill);
+      info.appendChild(bar);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'flight-actions';
@@ -2247,7 +2260,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '58';
+const APP_VERSION = '59';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
