@@ -1626,6 +1626,10 @@ function sortedFlights(list) {
   });
 }
 
+const AIRLINE_LOGO_OVERRIDES = {
+  TO: ['https://upload.wikimedia.org/wikipedia/commons/thumb/cf/cf2deb4e2719c32e9f3cad898dd31c0d/Transavia_2025_logo.svg/500px-Transavia_2025_logo.svg.png'],
+};
+
 function renderList() {
   els.list.innerHTML = '';
   const matching = flights.filter(flightMatchesFilters);
@@ -1683,10 +1687,12 @@ function renderList() {
     if (airlineCode) {
       const logo = document.createElement('img');
       logo.alt = f.airline || airlineCode;
-      const logoSources = [
+      const logoSources = [];
+      if (AIRLINE_LOGO_OVERRIDES[airlineCode]) logoSources.push(...AIRLINE_LOGO_OVERRIDES[airlineCode]);
+      logoSources.push(
         'https://images.daisycon.io/airline/?width=128&height=128&iata=' + encodeURIComponent(airlineCode),
         'https://images.kiwi.com/airlines/128/' + encodeURIComponent(airlineCode) + '.png',
-      ];
+      );
       let logoIdx = 0;
       logo.addEventListener('error', () => {
         logoIdx += 1;
@@ -2379,7 +2385,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '72';
+const APP_VERSION = '73';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
