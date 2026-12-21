@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#2563eb">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=67">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=67">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=68">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=68">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=67">
+  <link rel="stylesheet" href="style.css?v=68">
 </head>
 <body>
   <header>
@@ -123,31 +123,26 @@
       <div id="map3d" class="hidden"></div>
       <div id="map-tools">
         <div class="sort-row">
-          <label for="dir-mode">Traces</label>
-          <select id="dir-mode">
+          <select id="dir-mode" title="Style des traces">
             <option value="pair">Aller / retour</option>
             <option value="uni">Uni</option>
           </select>
-          <label for="shade-mode">Dégradé</label>
-          <select id="shade-mode">
+          <select id="shade-mode" title="Dégradé de couleur">
             <option value="none">Aucun</option>
             <option value="alt">Altitude</option>
             <option value="speed">Vitesse</option>
             <option value="duration">Durée</option>
             <option value="dist">Distance</option>
           </select>
-          <label class="heat-toggle"><input type="checkbox" id="heat-toggle"> Chaleur</label>
-          <label class="heat-toggle"><input type="checkbox" id="toggle-3d"> 3D</label>
-        </div>
-        <div class="sort-row">
-          <label for="sort-key">Trier par</label>
-          <select id="sort-key">
+          <label class="heat-toggle"><input type="checkbox" id="heat-toggle">🔥</label>
+          <label class="heat-toggle"><input type="checkbox" id="toggle-3d">3D</label>
+          <select id="sort-key" title="Trier par">
             <option value="date">Date</option>
             <option value="nm">Distance</option>
             <option value="duration">Durée</option>
             <option value="speed">Vitesse</option>
           </select>
-          <button type="button" id="sort-dir" title="Inverser l'ordre">↓ décroissant</button>
+          <button type="button" id="sort-dir" title="Inverser l'ordre">↓</button>
         </div>
       </div>
     </div>
@@ -189,6 +184,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=67"></script>
+  <script src="app.js?v=68"></script>
 </body>
 </html>
