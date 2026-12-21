@@ -1673,7 +1673,7 @@ function renderList() {
     const routeRow = document.createElement('div');
     routeRow.className = 'fc-route';
     const depEl = document.createElement('div');
-    depEl.className = 'fc-end';
+    depEl.className = 'fc-end dep';
     const depCodeEl = document.createElement('div');
     depCodeEl.className = 'code';
     depCodeEl.textContent = depCode;
@@ -1683,15 +1683,20 @@ function renderList() {
     if (airlineCode) {
       const logo = document.createElement('img');
       logo.alt = f.airline || airlineCode;
+      const logoSources = [
+        'https://img.wway.io/pics/root/' + encodeURIComponent(airlineCode) + '@png?exar=1&rs=fit:64:64',
+        'https://images.kiwi.com/airlines/64/' + encodeURIComponent(airlineCode) + '.png',
+      ];
+      let logoIdx = 0;
       logo.addEventListener('error', () => {
-        if (logo.dataset.fallback !== '1') {
-          logo.dataset.fallback = '1';
-          logo.src = 'https://images.kiwi.com/airlines/64/' + encodeURIComponent(airlineCode) + '.png';
+        logoIdx += 1;
+        if (logoIdx < logoSources.length) {
+          logo.src = logoSources[logoIdx];
         } else {
           logo.style.display = 'none';
         }
       });
-      logo.src = 'https://content.airhex.com/content/logos/airlines_' + encodeURIComponent(airlineCode) + '_50_50_s.png';
+      logo.src = logoSources[0];
       csLine.appendChild(logo);
     }
     const csText = document.createElement('span');
@@ -2357,7 +2362,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '62';
+const APP_VERSION = '63';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
