@@ -1755,6 +1755,12 @@ function renderList() {
       fill.style.background = dot.style.background;
       bar.appendChild(fill);
       main.appendChild(bar);
+      const barVal = document.createElement('div');
+      barVal.className = 'metric-value';
+      barVal.textContent = sortKey === 'nm'
+        ? Math.round(val) + ' NM'
+        : (sortKey === 'duration' ? formatDuration(val) : Math.round(val) + ' kt');
+      main.appendChild(barVal);
     }
 
     const actions = document.createElement('div');
@@ -2373,7 +2379,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '69';
+const APP_VERSION = '70';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
