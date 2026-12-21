@@ -1972,43 +1972,43 @@ function drawMap() {
           .bindTooltip(f.callsign + ' · ' + f.date)
           .addTo(traceLayer);
       }
-      if (pts.length) {
-        [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([place, pt]) => {
-          if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) &&
-              haversineKm(place.lat, place.lon, pt[0], pt[1]) > 2) {
-            L.polyline([[place.lat, place.lon], pt], {
-              color: '#8a8a8a',
-              weight: 1.5,
-              dashArray: '6 8',
-              opacity: 0.8,
-            }).addTo(traceLayer);
-          }
-        });
-      }
-      [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
-        if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
-          L.circleMarker([place.lat, place.lon], {
-            radius: 4,
-            color: shadeMode === 'alt' ? '#1f2933' : flightColor(f, scale),
-            fillOpacity: 0.9,
-          }).bindTooltip(label + ' ' + airportLabel(place) + ' — toucher pour zoomer')
-            .on('click', () => {
-              const c = map.getCenter();
-              const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
-              if (airportZoomSave && nearPlace && map.getZoom() <= 10) {
-                map.setView(airportZoomSave.center, airportZoomSave.zoom);
-                airportZoomSave = null;
-              } else {
-                airportZoomSave = { center: c, zoom: map.getZoom() };
-                const dLat = 50 / 111;
-                const dLon = 50 / (111 * Math.cos(place.lat * Math.PI / 180));
-                map.fitBounds([[place.lat - dLat, place.lon - dLon], [place.lat + dLat, place.lon + dLon]]);
-              }
-            })
-            .addTo(traceLayer);
+    }
+    if (pts.length) {
+      [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([place, pt]) => {
+        if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) &&
+            haversineKm(place.lat, place.lon, pt[0], pt[1]) > 2) {
+          L.polyline([[place.lat, place.lon], pt], {
+            color: '#8a8a8a',
+            weight: 1.5,
+            dashArray: '6 8',
+            opacity: 0.8,
+          }).addTo(traceLayer);
         }
       });
     }
+    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
+      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        L.circleMarker([place.lat, place.lon], {
+          radius: 4,
+          color: shadeMode === 'alt' ? '#1f2933' : flightColor(f, scale),
+          fillOpacity: 0.9,
+        }).bindTooltip(label + ' ' + airportLabel(place) + ' — toucher pour zoomer')
+          .on('click', () => {
+            const c = map.getCenter();
+            const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
+            if (airportZoomSave && nearPlace && map.getZoom() <= 10) {
+              map.setView(airportZoomSave.center, airportZoomSave.zoom);
+              airportZoomSave = null;
+            } else {
+              airportZoomSave = { center: c, zoom: map.getZoom() };
+              const dLat = 50 / 111;
+              const dLon = 50 / (111 * Math.cos(place.lat * Math.PI / 180));
+              map.fitBounds([[place.lat - dLat, place.lon - dLon], [place.lat + dLat, place.lon + dLon]]);
+            }
+          })
+          .addTo(traceLayer);
+      }
+    });
   });
 
   if (heatOn) {
@@ -2377,7 +2377,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '66';
+const APP_VERSION = '67';
 
 function showVersion() {
   const footer = document.getElementById('app-version');

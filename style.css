@@ -117,7 +117,7 @@ main {
   gap: 0.35rem 1rem;
 }
 
-#map-tools .sort-row { margin: 0; }
+#map-tools .sort-row { margin: 0; flex-wrap: wrap; row-gap: 0.3rem; }
 
 #map-tools .sort-row label { font-size: 0.75rem; }
 
