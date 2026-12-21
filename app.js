@@ -2379,7 +2379,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '70';
+const APP_VERSION = '71';
 
 function showVersion() {
   const footer = document.getElementById('app-version');

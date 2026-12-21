@@ -23,12 +23,44 @@ header {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 0.6rem 1rem;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  padding: 0.75rem 1rem;
+  background: linear-gradient(90deg, #471b74 0%, #a1235e 45%, #ef5f2a 78%, #ffb347 100%);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
 }
 
-header h1 { font-size: 1.05rem; margin: 0; }
+header h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 1.25rem;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+
+header .title-text {
+  font-weight: 600;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.55) 55%, #ffffff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 2px rgba(40, 10, 60, 0.35));
+}
+
+header .contrail {
+  width: 58px;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95));
+  filter: blur(1.5px);
+  margin-right: -12px;
+}
+
+header .plane {
+  flex: none;
+  transform: rotate(78deg);
+  filter: drop-shadow(0 1px 2px rgba(40, 10, 60, 0.35));
+}
 
 body {
   display: block;

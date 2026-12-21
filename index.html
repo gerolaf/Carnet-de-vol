@@ -3,17 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=70">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=70">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=71">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=71">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=70">
+  <link rel="stylesheet" href="style.css?v=71">
 </head>
 <body>
   <header>
-    <h1>✈️ Carnet de vol — Traces GPS</h1>
+    <h1>
+      <span class="title-text">Carnet de vol</span>
+      <span class="contrail"></span>
+      <svg class="plane" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="#ffffff" d="M21.5 15.5l-8.1-4.7V4.5c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v6.3L2.3 15.5c-.3.2-.5.5-.5.9v1c0 .5.5.9 1 .7l7.1-2.2v4.4l-2 1.5c-.2.2-.4.4-.4.7v.6c0 .4.4.7.8.6l3.1-.9 3.1.9c.4.1.8-.2.8-.6v-.6c0-.3-.1-.5-.4-.7l-2-1.5v-4.4l7.1 2.2c.5.2 1-.2 1-.7v-1c0-.4-.2-.7-.5-.9z"/></svg>
+    </h1>
   </header>
   <div id="backup-reminder" class="hidden"></div>
 
@@ -184,6 +188,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=70"></script>
+  <script src="app.js?v=71"></script>
 </body>
 </html>
