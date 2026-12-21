@@ -122,6 +122,8 @@ let map3dReady = null;
 
 const els = {
   form: document.getElementById('search-form'),
+  dlToggle: document.getElementById('dl-toggle'),
+  filtersToggle: document.getElementById('filters-toggle'),
   callsign: document.getElementById('callsign'),
   date: document.getElementById('date'),
   reg: document.getElementById('reg'),
@@ -1681,8 +1683,15 @@ function renderList() {
     if (airlineCode) {
       const logo = document.createElement('img');
       logo.alt = f.airline || airlineCode;
-      logo.addEventListener('error', () => { logo.style.display = 'none'; });
-      logo.src = 'https://images.kiwi.com/airlines/64/' + encodeURIComponent(airlineCode) + '.png';
+      logo.addEventListener('error', () => {
+        if (logo.dataset.fallback !== '1') {
+          logo.dataset.fallback = '1';
+          logo.src = 'https://images.kiwi.com/airlines/64/' + encodeURIComponent(airlineCode) + '.png';
+        } else {
+          logo.style.display = 'none';
+        }
+      });
+      logo.src = 'https://content.airhex.com/content/logos/airlines_' + encodeURIComponent(airlineCode) + '_50_50_s.png';
       csLine.appendChild(logo);
     }
     const csText = document.createElement('span');
@@ -1693,8 +1702,8 @@ function renderList() {
     depTimeEl.className = 'time';
     depTimeEl.textContent = depTime;
     depEl.appendChild(depCodeEl);
-    depEl.appendChild(csLine);
     depEl.appendChild(depTimeEl);
+    depEl.appendChild(csLine);
     const midEl = document.createElement('div');
     midEl.className = 'fc-mid';
     const durEl = document.createElement('div');
@@ -2348,7 +2357,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '61';
+const APP_VERSION = '62';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2362,6 +2371,22 @@ function init() {
   loadColorMode();
   initMap();
   els.form.addEventListener('submit', handleSearch);
+  if (els.dlToggle) {
+    els.dlToggle.addEventListener('click', () => {
+      const open = document.getElementById('dl-panel').classList.toggle('hidden') === false;
+      els.dlToggle.classList.toggle('active', open);
+      document.getElementById('filters-panel').classList.add('hidden');
+      els.filtersToggle.classList.remove('active');
+    });
+  }
+  if (els.filtersToggle) {
+    els.filtersToggle.addEventListener('click', () => {
+      const open = document.getElementById('filters-panel').classList.toggle('hidden') === false;
+      els.filtersToggle.classList.toggle('active', open);
+      document.getElementById('dl-panel').classList.add('hidden');
+      els.dlToggle.classList.remove('active');
+    });
+  }
   els.btnExport.addEventListener('click', exportJson);
   els.btnSync.addEventListener('click', () => syncFlights(false));
   for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType]) {

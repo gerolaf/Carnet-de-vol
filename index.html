@@ -6,122 +6,103 @@
   <meta name="theme-color" content="#2563eb">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=61">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=61">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=62">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=62">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=62">
 </head>
 <body>
   <header>
     <h1>✈️ Carnet de vol — Traces GPS</h1>
-    <div class="header-actions">
+  </header>
+  <div id="backup-reminder" class="hidden"></div>
+
+  <div id="tool-bar">
+    <button id="dl-toggle" type="button" class="tool-btn" title="Télécharger une trace">⬇️</button>
+    <button id="filters-toggle" type="button" class="tool-btn" title="Filtres">⚙️</button>
+    <div id="status" role="status"></div>
+  </div>
+
+  <section id="dl-panel" class="tool-panel hidden">
+    <form id="search-form" autocomplete="off">
+      <label for="callsign">Numéro de vol</label>
+      <input id="callsign" placeholder="AF1234 — plusieurs : AF1234, AF5678" required>
+      <label for="date">Date du vol</label>
+      <input type="date" id="date" required>
+      <div class="route-row">
+        <div class="filter-field">
+          <label for="search-from">Départ</label>
+          <input id="search-from" placeholder="ORY" maxlength="4" autocomplete="off">
+        </div>
+        <button type="button" id="search-swap" title="Inverser départ et arrivée">⇄</button>
+        <div class="filter-field">
+          <label for="search-to">Arrivée</label>
+          <input id="search-to" placeholder="AGA" maxlength="4" autocomplete="off">
+        </div>
+      </div>
+      <label for="reg">Immatriculation de l'avion (facultatif — l'app la mémorise)</label>
+      <input id="reg" placeholder="F-HTUX">
+      <button type="submit" id="btn-search">Télécharger la trace</button>
+    </form>
+    <div class="dl-actions">
       <button id="btn-sync" type="button">🔄 Synchroniser</button>
       <button id="btn-export" type="button">Exporter</button>
       <label class="button-like" for="import-file">Importer</label>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
     </div>
-  </header>
-  <div id="backup-reminder" class="hidden"></div>
+  </section>
+
+  <section id="filters-panel" class="tool-panel hidden">
+    <section class="filters">
+      <h2>Filtres</h2>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="filter-from">Depuis</label>
+          <select id="filter-from"></select>
+        </div>
+        <div class="filter-field">
+          <label for="filter-to">Vers</label>
+          <select id="filter-to"></select>
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="filter-date-from">Du</label>
+          <input type="date" id="filter-date-from">
+        </div>
+        <div class="filter-field">
+          <label for="filter-date-to">Au</label>
+          <input type="date" id="filter-date-to">
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="filter-reg">Immatriculation</label>
+          <select id="filter-reg"></select>
+        </div>
+        <div class="filter-field">
+          <label for="filter-airline">Compagnie</label>
+          <select id="filter-airline"></select>
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="filter-type">Type d'avion</label>
+          <select id="filter-type"></select>
+        </div>
+      </div>
+      <button type="button" id="filter-reset">Tout afficher</button>
+    </section>
+  </section>
 
   <main>
     <aside>
-      <form id="search-form" autocomplete="off">
-        <label for="callsign">Numéro de vol</label>
-        <input id="callsign" placeholder="AF1234 — plusieurs : AF1234, AF5678" required>
-        <label for="date">Date du vol</label>
-        <input type="date" id="date" required>
-        <div class="route-row">
-          <div class="filter-field">
-            <label for="search-from">Départ</label>
-            <input id="search-from" placeholder="ORY" maxlength="4" autocomplete="off">
-          </div>
-          <button type="button" id="search-swap" title="Inverser départ et arrivée">⇄</button>
-          <div class="filter-field">
-            <label for="search-to">Arrivée</label>
-            <input id="search-to" placeholder="AGA" maxlength="4" autocomplete="off">
-          </div>
-        </div>
-        <label for="reg">Immatriculation de l'avion (facultatif — l'app la mémorise)</label>
-        <input id="reg" placeholder="F-HTUX">
-        <button type="submit" id="btn-search">Télécharger la trace</button>
-      </form>
-
-      <div id="status" role="status"></div>
-
-      <section class="filters">
-        <h2>Filtres</h2>
-        <div class="filter-row">
-          <div class="filter-field">
-            <label for="filter-from">Depuis</label>
-            <select id="filter-from"></select>
-          </div>
-          <div class="filter-field">
-            <label for="filter-to">Vers</label>
-            <select id="filter-to"></select>
-          </div>
-        </div>
-        <div class="filter-row">
-          <div class="filter-field">
-            <label for="filter-date-from">Du</label>
-            <input type="date" id="filter-date-from">
-          </div>
-          <div class="filter-field">
-            <label for="filter-date-to">Au</label>
-            <input type="date" id="filter-date-to">
-          </div>
-        </div>
-        <div class="filter-row">
-          <div class="filter-field">
-            <label for="filter-reg">Immatriculation</label>
-            <select id="filter-reg"></select>
-          </div>
-          <div class="filter-field">
-            <label for="filter-airline">Compagnie</label>
-            <select id="filter-airline"></select>
-          </div>
-        </div>
-        <div class="filter-row">
-          <div class="filter-field">
-            <label for="filter-type">Type d'avion</label>
-            <select id="filter-type"></select>
-          </div>
-        </div>
-        <button type="button" id="filter-reset">Tout afficher</button>
-      </section>
-
       <section class="flights">
         <div class="list-head">
           <h2>Mes vols <span id="flight-count"></span></h2>
-          <label class="heat-toggle"><input type="checkbox" id="heat-toggle"> Carte de chaleur</label>
-          <label class="heat-toggle"><input type="checkbox" id="toggle-3d"> Vue 3D</label>
-        </div>
-        <div class="sort-row">
-          <label for="dir-mode">Traces</label>
-          <select id="dir-mode">
-            <option value="pair">Aller / retour</option>
-            <option value="uni">Uni</option>
-          </select>
-          <label for="shade-mode">Dégradé</label>
-          <select id="shade-mode">
-            <option value="none">Aucun</option>
-            <option value="alt">Altitude</option>
-            <option value="speed">Vitesse</option>
-            <option value="duration">Durée</option>
-            <option value="dist">Distance</option>
-          </select>
-        </div>
-        <div class="sort-row">
-          <label for="sort-key">Trier par</label>
-          <select id="sort-key">
-            <option value="date">Date</option>
-            <option value="nm">Distance</option>
-            <option value="duration">Durée</option>
-            <option value="speed">Vitesse</option>
-          </select>
-          <button type="button" id="sort-dir" title="Inverser l'ordre">↓ décroissant</button>
         </div>
         <ul id="flight-list"></ul>
-        <p id="empty-message" class="empty hidden">Aucun vol enregistré pour l'instant. Recherchez votre premier vol ci-dessus.</p>
+        <p id="empty-message" class="empty hidden">Aucun vol enregistré pour l'instant. Ouvrez le panneau ⬇️ ci-dessus pour rechercher votre premier vol.</p>
       </section>
 
       <details class="help">
@@ -137,8 +118,39 @@
       </details>
     </aside>
 
-    <div id="map"></div>
-    <div id="map3d" class="hidden"></div>
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div id="map3d" class="hidden"></div>
+      <div id="map-tools">
+        <div class="sort-row">
+          <label for="dir-mode">Traces</label>
+          <select id="dir-mode">
+            <option value="pair">Aller / retour</option>
+            <option value="uni">Uni</option>
+          </select>
+          <label for="shade-mode">Dégradé</label>
+          <select id="shade-mode">
+            <option value="none">Aucun</option>
+            <option value="alt">Altitude</option>
+            <option value="speed">Vitesse</option>
+            <option value="duration">Durée</option>
+            <option value="dist">Distance</option>
+          </select>
+          <label class="heat-toggle"><input type="checkbox" id="heat-toggle"> Chaleur</label>
+          <label class="heat-toggle"><input type="checkbox" id="toggle-3d"> 3D</label>
+        </div>
+        <div class="sort-row">
+          <label for="sort-key">Trier par</label>
+          <select id="sort-key">
+            <option value="date">Date</option>
+            <option value="nm">Distance</option>
+            <option value="duration">Durée</option>
+            <option value="speed">Vitesse</option>
+          </select>
+          <button type="button" id="sort-dir" title="Inverser l'ordre">↓ décroissant</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <footer id="app-version"></footer>
@@ -177,6 +189,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=40"></script>
+  <script src="app.js?v=62"></script>
 </body>
 </html>
