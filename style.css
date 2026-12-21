@@ -338,12 +338,14 @@ details[open] summary { margin-bottom: 0.5rem; }
 }
 
 .fc-cs img {
-  height: 26px;
+  height: 16px;
   width: auto;
-  max-width: 120px;
+  max-width: 64px;
   object-fit: contain;
   flex: none;
 }
+
+.fc-cs span { flex: none; }
 
 .fc-mid {
   text-align: center;
