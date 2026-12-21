@@ -1641,7 +1641,6 @@ function renderList() {
     li.className = 'flight-card' + (visibleIds.has(f.id) ? '' : ' hidden-flight');
     const complete = traceComplete(f);
     if (!complete) li.className += ' incomplete';
-    li.title = 'Voir le profil (altitude et vitesse) — ' + (complete ? 'trace complète' : 'trace incomplète');
     li.addEventListener('click', () => openFlightChart(f));
 
     const stats = airStats(f);
@@ -1685,8 +1684,8 @@ function renderList() {
       const logo = document.createElement('img');
       logo.alt = f.airline || airlineCode;
       const logoSources = [
-        'https://img.wway.io/pics/root/' + encodeURIComponent(airlineCode) + '@png?exar=1&rs=fit:64:64',
-        'https://images.kiwi.com/airlines/64/' + encodeURIComponent(airlineCode) + '.png',
+        'https://images.daisycon.io/airline/?width=128&height=128&iata=' + encodeURIComponent(airlineCode),
+        'https://images.kiwi.com/airlines/128/' + encodeURIComponent(airlineCode) + '.png',
       ];
       let logoIdx = 0;
       logo.addEventListener('error', () => {
@@ -1702,7 +1701,6 @@ function renderList() {
     }
     const csText = document.createElement('span');
     csText.textContent = f.callsign || '?';
-    if (f.airline) csLine.title = f.airline;
     csLine.appendChild(csText);
     const depTimeEl = document.createElement('div');
     depTimeEl.className = 'time';
@@ -1752,7 +1750,6 @@ function renderList() {
       const val = sortValue(f, sortKey) || 0;
       const bar = document.createElement('div');
       bar.className = 'metric-bar';
-      bar.title = 'Classement : ' + (sortKey === 'nm' ? 'distance' : (sortKey === 'duration' ? 'durée' : 'vitesse moyenne'));
       const fill = document.createElement('span');
       fill.style.width = Math.max(3, Math.round((val / metricMax) * 100)) + '%';
       fill.style.background = dot.style.background;
@@ -1959,17 +1956,14 @@ function drawMap() {
         if (segs.length) {
           for (const seg of segs) {
             L.polyline([seg.a, seg.b], { color: seg.color, weight: 2, opacity: 0.9 })
-              .bindTooltip(f.callsign + ' · ' + f.date)
-              .addTo(traceLayer);
+                  .addTo(traceLayer);
           }
         } else {
           L.polyline(pts, { color: flightColor(f, scale), weight: 2, opacity: 0.9 })
-            .bindTooltip(f.callsign + ' · ' + f.date)
-            .addTo(traceLayer);
+              .addTo(traceLayer);
         }
       } else {
         L.polyline(pts, { color: flightColor(f, scale), weight: 2, opacity: 0.9 })
-          .bindTooltip(f.callsign + ' · ' + f.date)
           .addTo(traceLayer);
       }
     }
@@ -1994,7 +1988,6 @@ function drawMap() {
           opacity: 1,
           renderer,
         })
-          .bindTooltip(f.callsign + ' · ' + f.date)
           .addTo(traceLayer);
       }
     });
@@ -2021,8 +2014,7 @@ function drawMap() {
           radius: 4,
           color: shadeMode === 'alt' ? '#1f2933' : flightColor(f, scale),
           fillOpacity: 0.9,
-        }).bindTooltip(label + ' ' + airportLabel(place))
-          .on('click', () => {
+        }).on('click', () => {
             const c = map.getCenter();
             const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
             if (airportZoomSave && nearPlace && map.getZoom() <= 10) {
@@ -2381,7 +2373,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '68';
+const APP_VERSION = '69';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
