@@ -1627,7 +1627,7 @@ function sortedFlights(list) {
 }
 
 const AIRLINE_LOGO_OVERRIDES = {
-  TO: ['https://upload.wikimedia.org/wikipedia/commons/thumb/cf/cf2deb4e2719c32e9f3cad898dd31c0d/Transavia_2025_logo.svg/500px-Transavia_2025_logo.svg.png'],
+  TO: ['https://upload.wikimedia.org/wikipedia/commons/c/cf/Transavia_2025_logo.svg'],
 };
 
 function renderList() {
@@ -2385,7 +2385,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '73';
+const APP_VERSION = '74';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
