@@ -1632,32 +1632,93 @@ function renderList() {
   const metricMax = sortKey === 'date' ? 0 : Math.max(0, ...flights.map((f) => sortValue(f, sortKey) || 0));
   sortedFlights(flights).forEach((f) => {
     const li = document.createElement('li');
-    li.className = visibleIds.has(f.id) ? '' : 'hidden-flight';
+    li.className = 'flight-card' + (visibleIds.has(f.id) ? '' : ' hidden-flight');
     if (!flightMatchesFilters(f)) li.className += ' filtered-out';
+    const complete = traceComplete(f);
+    if (!complete) li.className += ' incomplete';
+    li.title = 'Voir le profil (altitude et vitesse) — ' + (complete ? 'trace complète' : 'trace incomplète');
+    li.addEventListener('click', () => openFlightChart(f));
 
+    const stats = airStats(f);
+    const [yy, mm, dd] = (f.date || '').split('-');
+    const monthNames = ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUIN', 'JUIL', 'AOÛT', 'SEP', 'OCT', 'NOV', 'DÉC'];
+    const mi = mm ? (parseInt(mm, 10) - 1) : -1;
+    const depCode = airportLabel(f.origin) || '?';
+    const arrCode = airportLabel(f.destination) || '?';
+    const depTime = formatTime(f.firstSeen).replace(' UTC', '');
+    const arrTime = f.lastSeen ? formatTime(f.lastSeen).replace(' UTC', '') : '';
+
+    const dateCol = document.createElement('div');
+    dateCol.className = 'fc-date';
+    const dayEl = document.createElement('div');
+    dayEl.className = 'd';
+    dayEl.textContent = dd || '?';
+    const monthEl = document.createElement('div');
+    monthEl.className = 'm';
+    monthEl.textContent = mi >= 0 ? monthNames[mi] : '';
+    const yearEl = document.createElement('div');
+    yearEl.className = 'y';
+    yearEl.textContent = yy || '';
+    dateCol.appendChild(dayEl);
+    dateCol.appendChild(monthEl);
+    dateCol.appendChild(yearEl);
+
+    const main = document.createElement('div');
+    main.className = 'fc-main';
+
+    const routeRow = document.createElement('div');
+    routeRow.className = 'fc-route';
+    const depEl = document.createElement('div');
+    depEl.className = 'fc-end';
+    const depCodeEl = document.createElement('div');
+    depCodeEl.className = 'code';
+    depCodeEl.textContent = depCode;
+    const depTimeEl = document.createElement('div');
+    depTimeEl.className = 'time';
+    depTimeEl.textContent = depTime;
+    depEl.appendChild(depCodeEl);
+    depEl.appendChild(depTimeEl);
+    const midEl = document.createElement('div');
+    midEl.className = 'fc-mid';
+    const durEl = document.createElement('div');
+    durEl.className = 'dur';
+    durEl.textContent = formatDuration(stats.seconds);
+    const distEl = document.createElement('div');
+    distEl.className = 'dist';
+    distEl.textContent = Math.round(stats.nm) + ' NM';
+    midEl.appendChild(durEl);
+    midEl.appendChild(distEl);
+    const arrEl = document.createElement('div');
+    arrEl.className = 'fc-end arr';
+    const arrCodeEl = document.createElement('div');
+    arrCodeEl.className = 'code';
+    arrCodeEl.textContent = arrCode;
+    const arrTimeEl = document.createElement('div');
+    arrTimeEl.className = 'time';
+    arrTimeEl.textContent = arrTime;
+    arrEl.appendChild(arrCodeEl);
+    arrEl.appendChild(arrTimeEl);
+    routeRow.appendChild(depEl);
+    routeRow.appendChild(midEl);
+    routeRow.appendChild(arrEl);
+    main.appendChild(routeRow);
+
+    const metaRow = document.createElement('div');
+    metaRow.className = 'fc-meta';
     const dot = document.createElement('span');
     dot.className = 'dot';
     dot.style.background = shadeMode === 'alt'
       ? 'rgb(' + altitudeColorRgb(flightMaxAltFt(f)).join(',') + ')'
       : flightColor(f, scale);
-
-    const info = document.createElement('div');
-    info.className = 'flight-info';
-    info.title = 'Voir le profil (altitude et vitesse)';
-    info.addEventListener('click', () => openFlightChart(f));
-    const title = document.createElement('div');
-    title.textContent = f.callsign + ' — ' + f.date + ', ' + formatTime(f.firstSeen);
-    const route = document.createElement('div');
-    route.className = 'route';
-    const from = airportLabel(f.origin);
-    const to = airportLabel(f.destination);
-    const stats = airStats(f);
-    const speed = stats.kt ? stats.kt + ' kt' : '';
-    const details = [stats.nm + ' NM', formatDuration(stats.seconds), speed, f.registration, f.aircraftType, f.airline]
-      .filter(Boolean).join(' · ');
-    route.textContent = from + ' → ' + to + (details ? ' · ' + details : '');
-    info.appendChild(title);
-    info.appendChild(route);
+    const csEl = document.createElement('span');
+    csEl.className = 'cs';
+    csEl.textContent = f.callsign || '?';
+    const acEl = document.createElement('span');
+    acEl.className = 'ac';
+    acEl.textContent = [f.registration, f.aircraftType].filter(Boolean).join(' · ');
+    metaRow.appendChild(dot);
+    metaRow.appendChild(csEl);
+    metaRow.appendChild(acEl);
 
     if (metricMax > 0) {
       const val = sortValue(f, sortKey) || 0;
@@ -1668,7 +1729,7 @@ function renderList() {
       fill.style.width = Math.max(3, Math.round((val / metricMax) * 100)) + '%';
       fill.style.background = dot.style.background;
       bar.appendChild(fill);
-      info.appendChild(bar);
+      main.appendChild(bar);
     }
 
     const actions = document.createElement('div');
@@ -1677,7 +1738,8 @@ function renderList() {
     eye.type = 'button';
     eye.textContent = visibleIds.has(f.id) ? '👁' : '🚫';
     eye.title = visibleIds.has(f.id) ? 'Masquer cette trace' : 'Afficher cette trace';
-    eye.addEventListener('click', () => {
+    eye.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (visibleIds.has(f.id)) visibleIds.delete(f.id); else visibleIds.add(f.id);
       saveVisible();
       renderList();
@@ -1687,7 +1749,8 @@ function renderList() {
     del.type = 'button';
     del.textContent = '🗑';
     del.title = 'Supprimer ce vol';
-    del.addEventListener('click', async () => {
+    del.addEventListener('click', async (e) => {
+      e.stopPropagation();
       if (!confirm('Supprimer le vol ' + f.callsign + ' du ' + f.date + ' ?')) return;
       visibleIds.delete(f.id);
       saveVisible();
@@ -1699,12 +1762,24 @@ function renderList() {
     });
     actions.appendChild(eye);
     actions.appendChild(del);
+    metaRow.appendChild(actions);
 
-    li.appendChild(dot);
-    li.appendChild(info);
-    li.appendChild(actions);
+    li.appendChild(dateCol);
+    li.appendChild(main);
     els.list.appendChild(li);
   });
+}
+
+function traceComplete(f) {
+  const pts = pathPoints(f);
+  if (!pts || pts.length < 2) return false;
+  const o = f.origin;
+  const d = f.destination;
+  if (o && Number.isFinite(o.lat) && Number.isFinite(o.lon)
+    && haversineKm(o.lat, o.lon, pts[0][0], pts[0][1]) > AIRPORT_CONFIRM_KM) return false;
+  if (d && Number.isFinite(d.lat) && Number.isFinite(d.lon)
+    && haversineKm(d.lat, d.lon, pts[pts.length - 1][0], pts[pts.length - 1][1]) > AIRPORT_CONFIRM_KM) return false;
+  return true;
 }
 
 function pathPoints(flight) {
@@ -2260,7 +2335,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '59';
+const APP_VERSION = '60';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
