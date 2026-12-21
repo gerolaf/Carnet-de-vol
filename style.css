@@ -195,6 +195,26 @@ details[open] summary { margin-bottom: 0.5rem; }
 
 .fc-end .time { font-size: 0.75rem; color: var(--muted); }
 
+.fc-cs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fc-cs img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex: none;
+}
+
 .fc-mid {
   text-align: center;
   color: var(--muted);

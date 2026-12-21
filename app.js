@@ -867,6 +867,7 @@ async function saveLegAsFlight(leg, meta) {
     registration: meta.registration,
     aircraftType: meta.aircraftType || null,
     airline: meta.airline || null,
+    airlineIata: meta.airlineIata || null,
     origin: { icao: origin.icao || '', iata: origin.iata || '', lat: origin.lat, lon: origin.lon },
     destination: { icao: destination.icao || '', iata: destination.iata || '', lat: destination.lat, lon: destination.lon },
     firstSeen: Math.round(leg.start),
@@ -1056,6 +1057,7 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       registration: route && route.aircraft ? route.aircraft.registration : null,
       aircraftType: route && route.aircraft ? (route.aircraft.type || route.aircraft.icao_type || null) : null,
       airline: route && route.airline ? route.airline.name : null,
+      airlineIata: route && route.airline ? (route.airline.iata || null) : null,
       depIcao: (route && route.origin && route.origin.icao_code) || '',
       arrIcao: (route && route.destination && route.destination.icao_code) || '',
       depIata: (route && route.origin && route.origin.iata_code) || '',
@@ -1673,10 +1675,25 @@ function renderList() {
     const depCodeEl = document.createElement('div');
     depCodeEl.className = 'code';
     depCodeEl.textContent = depCode;
+    const csLine = document.createElement('div');
+    csLine.className = 'fc-cs';
+    const airlineCode = f.airlineIata || (((f.callsign || '').match(/^[A-Z]{2,3}/) || [])[0]) || null;
+    if (airlineCode) {
+      const logo = document.createElement('img');
+      logo.alt = f.airline || airlineCode;
+      logo.addEventListener('error', () => { logo.style.display = 'none'; });
+      logo.src = 'https://images.kiwi.com/airlines/64/' + encodeURIComponent(airlineCode) + '.png';
+      csLine.appendChild(logo);
+    }
+    const csText = document.createElement('span');
+    csText.textContent = f.callsign || '?';
+    if (f.airline) csLine.title = f.airline;
+    csLine.appendChild(csText);
     const depTimeEl = document.createElement('div');
     depTimeEl.className = 'time';
     depTimeEl.textContent = depTime;
     depEl.appendChild(depCodeEl);
+    depEl.appendChild(csLine);
     depEl.appendChild(depTimeEl);
     const midEl = document.createElement('div');
     midEl.className = 'fc-mid';
@@ -1710,14 +1727,10 @@ function renderList() {
     dot.style.background = shadeMode === 'alt'
       ? 'rgb(' + altitudeColorRgb(flightMaxAltFt(f)).join(',') + ')'
       : flightColor(f, scale);
-    const csEl = document.createElement('span');
-    csEl.className = 'cs';
-    csEl.textContent = f.callsign || '?';
     const acEl = document.createElement('span');
     acEl.className = 'ac';
     acEl.textContent = [f.registration, f.aircraftType].filter(Boolean).join(' · ');
     metaRow.appendChild(dot);
-    metaRow.appendChild(csEl);
     metaRow.appendChild(acEl);
 
     if (metricMax > 0) {
@@ -2335,7 +2348,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '60';
+const APP_VERSION = '61';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
