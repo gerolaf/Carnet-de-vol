@@ -1990,7 +1990,11 @@ function drawMap() {
             radius: 4,
             color: shadeMode === 'alt' ? '#1f2933' : flightColor(f, scale),
             fillOpacity: 0.9,
-          }).bindTooltip(label + ' ' + airportLabel(place)).addTo(traceLayer);
+          }).bindTooltip(label + ' ' + airportLabel(place) + ' — toucher pour zoomer')
+            .on('click', () => {
+              map.setView([place.lat, place.lon], 11);
+            })
+            .addTo(traceLayer);
         }
       });
     }
@@ -2362,7 +2366,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '64';
+const APP_VERSION = '65';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
