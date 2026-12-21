@@ -1635,9 +1635,9 @@ function renderList() {
   const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
   const metricMax = sortKey === 'date' ? 0 : Math.max(0, ...flights.map((f) => sortValue(f, sortKey) || 0));
   sortedFlights(flights).forEach((f) => {
+    if (!flightMatchesFilters(f)) return;
     const li = document.createElement('li');
     li.className = 'flight-card' + (visibleIds.has(f.id) ? '' : ' hidden-flight');
-    if (!flightMatchesFilters(f)) li.className += ' filtered-out';
     const complete = traceComplete(f);
     if (!complete) li.className += ' incomplete';
     li.title = 'Voir le profil (altitude et vitesse) — ' + (complete ? 'trace complète' : 'trace incomplète');
@@ -2362,7 +2362,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '63';
+const APP_VERSION = '64';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
