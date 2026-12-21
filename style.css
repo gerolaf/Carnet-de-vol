@@ -58,7 +58,7 @@ header .contrail {
 
 header .plane {
   flex: none;
-  transform: rotate(78deg);
+  transform: rotate(90deg);
   filter: drop-shadow(0 1px 2px rgba(40, 10, 60, 0.35));
 }
 
