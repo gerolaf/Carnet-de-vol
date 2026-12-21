@@ -116,6 +116,7 @@ let visibleIds = new Set();
 let deletedIds = new Map();
 let map = null;
 let traceLayer = null;
+let airportZoomSave = null;
 let legendEl = null;
 let map3d = null;
 let map3dReady = null;
@@ -1992,7 +1993,17 @@ function drawMap() {
             fillOpacity: 0.9,
           }).bindTooltip(label + ' ' + airportLabel(place) + ' — toucher pour zoomer')
             .on('click', () => {
-              map.setView([place.lat, place.lon], 11);
+              const c = map.getCenter();
+              const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
+              if (airportZoomSave && nearPlace && map.getZoom() <= 10) {
+                map.setView(airportZoomSave.center, airportZoomSave.zoom);
+                airportZoomSave = null;
+              } else {
+                airportZoomSave = { center: c, zoom: map.getZoom() };
+                const dLat = 50 / 111;
+                const dLon = 50 / (111 * Math.cos(place.lat * Math.PI / 180));
+                map.fitBounds([[place.lat - dLat, place.lon - dLon], [place.lat + dLat, place.lon + dLon]]);
+              }
             })
             .addTo(traceLayer);
         }
@@ -2366,7 +2377,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '65';
+const APP_VERSION = '66';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
