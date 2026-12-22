@@ -34,7 +34,7 @@ AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '4'
+VERSION = '5'
 
 
 def lire_codes_manuels(chemin):
@@ -273,7 +273,8 @@ def charger_trace(chemin_csv):
                     return en_tetes.index(n)
             return None
 
-        colonnes['t'] = col('time', 'timestamp', 'unix_ts', 'unix_time', 'msg_time')
+        colonnes['t'] = col('time', 'timestamp', 'epoch_s', 'time_utc',
+                            'unix_ts', 'unix_time', 'msg_time')
         colonnes['lat'] = col('lat', 'latitude')
         colonnes['lon'] = col('lon', 'lng', 'longitude')
         colonnes['alt'] = col('alt', 'altitude', 'alt_ft', 'alt_baro')
@@ -407,6 +408,11 @@ def main():
                  '--out', dossier_export],
                 args.adsbtrack)
         except Exception as e:
+            if 'nothing to export' in str(e):
+                log('  Aucune donnée dans les archives pour ces dates '
+                    '(trou de couverture des réseaux, ou dates hors '
+                    'archives). On réessaiera plus tard.')
+                continue
             log('  ERREUR export : ' + str(e))
             continue
         traces = sorted(glob.glob(os.path.join(dossier_export, 'trace_*.csv')))
