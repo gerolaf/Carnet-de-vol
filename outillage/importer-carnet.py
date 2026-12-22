@@ -34,7 +34,25 @@ AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '3'
+VERSION = '4'
+
+
+def lire_codes_manuels(chemin):
+    """Lit un fichier de correspondances « IMMAT=code » (une par ligne)."""
+    codes = {}
+    if not os.path.isfile(chemin):
+        return codes
+    with open(chemin, encoding='utf-8-sig') as f:
+        for ligne in f:
+            ligne = ligne.strip()
+            if not ligne or ligne.startswith('#') or '=' not in ligne:
+                continue
+            reg, _, code = ligne.partition('=')
+            reg = reg.strip().upper()
+            code = code.strip().lower()
+            if re.fullmatch(r'[0-9a-f]{6}', code):
+                codes[reg] = code
+    return codes
 
 
 def log(msg):
@@ -323,9 +341,20 @@ def main():
     for vol in vols:
         if vol['callsign'] != '?':
             par_indicatifs.setdefault(vol['reg'], set()).add(vol['callsign'])
+    codes_manuels = lire_codes_manuels(
+        os.path.join(os.path.dirname(os.path.abspath(args.csv)),
+                     'codes-avion.txt'))
+    if codes_manuels:
+        log('Codes connus par le fichier codes-avion.txt : '
+            + ', '.join(sorted(codes_manuels)) + '.')
     codes = {}
     immats_echec = []
     for immat in immats:
+        if immat in codes_manuels:
+            codes[immat] = codes_manuels[immat]
+            log('  ' + immat + ' -> ' + codes_manuels[immat]
+                + ' (fichier codes-avion.txt)')
+            continue
         try:
             code = hex_from_reg(immat, sorted(par_indicatifs.get(immat, [])))
         except Exception as e:

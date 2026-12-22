@@ -124,3 +124,14 @@ déraisonnablement basse ou haute, dites-le-moi : je corrigerai.
 **Je change de carnet / j'ajoute des vols ?**
 Relancez simplement le script avec le nouveau CSV : l'import dans l'app
 n'ajoute que les vols qui ne sont pas déjà là (même numéro, même date).
+
+**Un avion est introuvable (« code introuvable pour le moment ») ?**
+Les bases « en direct » ne voient que les avions qui volent à l'instant.
+Deux solutions :
+- **Relancer le script plus tard** (pendant que l'avion vole) ;
+- ou ajouter son code **manuellement** : créez un fichier `codes-avion.txt`
+  à côté du script, avec une ligne par avion au format `IMMAT=code`
+  (le code « mode-s » / ICAO 24 bits figure sur les fiches des appareils,
+  par exemple sur airfleets.net). Ces codes sont définitifs : ils marchent
+  aussi pour les avions retirés de la flotte. Un fichier d'exemple est
+  fourni avec l'outil.

@@ -1,0 +1,8 @@
+# Correspondances immatriculation = code avion (mode-s / ICAO 24 bits)
+# Une ligne par avion, format : IMMAT=code
+# Ces codes sont définitifs : ils servent même pour les avions retirés de la flotte.
+
+F-GZHC=3964e2
+F-GZHR=3964f1
+F-HUYO=39d30e
+F-HUYP=39d30f
