@@ -2393,6 +2393,8 @@ async function importJson(file) {
     const valid = incoming.filter((f) => f && f.id && Array.isArray(f.path));
     if (!valid.length) throw new Error('aucun vol valide dans le fichier');
     await dbPutMany(valid);
+    valid.forEach((f) => visibleIds.add(f.id));
+    saveVisible();
     await reloadFlights();
     setStatus('Import réussi : ' + valid.length + ' vols.', 'success');
   } catch (err) {
@@ -2400,7 +2402,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '77';
+const APP_VERSION = '78';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
