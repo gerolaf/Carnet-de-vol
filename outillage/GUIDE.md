@@ -52,22 +52,29 @@ Fermez puis rouvrez la fenêtre Terminal / PowerShell ensuite.
 
 ## Étape 3 — Installer adsbtrack
 
-Toujours dans le Terminal / PowerShell :
+Le plus simple, sans rien installer de plus :
+
+1. Téléchargez le ZIP : <https://github.com/frankea/adsbtrack/archive/refs/heads/main.zip>
+2. Clic droit sur le ZIP → **Extraire tout** (options par défaut). Vous
+   obtenez un dossier `adsbtrack-main` : **c'est lui la « racine » du
+   projet**, tout se passera dedans (il contient notamment le dossier
+   `adsbtrack` — le code — et, après l'étape suivante, le dossier `.venv`).
+3. Ouvrez ce dossier, puis dans la barre d'adresse de l'Explorateur,
+   tapez `powershell` et Entrée, puis lancez :
 
 ```
-git clone https://github.com/frankea/adsbtrack.git
-cd adsbtrack
 uv sync
 ```
 
-(Si `git` n'est pas installé : sur Mac, une fenêtre proposera de l'installer
-automatiquement au premier essai ; sur Windows, prenez-le sur
-<https://git-scm.com/download/win>.)
+(Variante en ligne de commande, si vous préférez : `git clone
+https://github.com/frankea/adsbtrack.git` puis `cd adsbtrack` puis
+`uv sync`.)
 
 ## Étape 4 — Récupérer le script et votre carnet
 
 1. Téléchargez **importer-carnet.py** depuis le dépôt de l'app (dossier
-   `outillage`) et placez-le **dans le dossier `adsbtrack`** créé à l'étape 3.
+   `outillage`) et placez-le **dans le dossier extrait `adsbtrack-main`**
+   (à côté des dossiers `adsbtrack` et `.venv`, pas à l'intérieur).
 2. Placez votre export CSV de CrewLounge **dans le même dossier**.
 
 ## Étape 5 — Lancer la récupération

@@ -81,13 +81,16 @@ def hex_via_adsbdb_reg(reg):
     return None
 
 
-def hex_via_live(url):
-    data = lire_json(url)
-    avions = data.get('ac') or []
-    for avion in avions:
-        code = (avion.get('hex') or '').strip().lower()
-        if len(code) == 6:
-            return code
+def hex_via_live(url, essais=3, pause=5):
+    for essai in range(essais):
+        data = lire_json(url)
+        avions = data.get('ac') or []
+        for avion in avions:
+            code = (avion.get('hex') or '').strip().lower()
+            if len(code) == 6:
+                return code
+        if essai < essais - 1:
+            time.sleep(pause)
     return None
 
 
@@ -188,7 +191,15 @@ def lire_csv(chemin):
 
 
 def lancer_adsbtrack(args, dossier_adsbtrack):
-    cmd = [sys.executable, '-m', 'adsbtrack.cli'] + args
+    executable = sys.executable
+    venv = os.path.join(dossier_adsbtrack, '.venv')
+    nom = 'python.exe' if os.name == 'nt' else 'python'
+    for candidat in (os.path.join(venv, 'Scripts', nom),
+                     os.path.join(venv, 'bin', nom)):
+        if os.path.isfile(candidat):
+            executable = candidat
+            break
+    cmd = [executable, '-m', 'adsbtrack.cli'] + args
     res = subprocess.run(cmd, cwd=dossier_adsbtrack,
                          capture_output=True, text=True)
     if res.returncode != 0:
@@ -278,8 +289,8 @@ def main():
     parseur.add_argument('csv', help='export CrewLounge PILOTLOG (fichier .csv)')
     parseur.add_argument('-o', '--out', default='carnet-a-importer.json',
                          help='fichier JSON à importer dans l app')
-    parseur.add_argument('--adsbtrack', default='./adsbtrack',
-                         help='dossier du clone adsbtrack (défaut : ./adsbtrack)')
+    parseur.add_argument('--adsbtrack', default='.',
+                         help='dossier racine du projet adsbtrack (défaut : le dossier courant)')
     parseur.add_argument('--source', default='all',
                          help='réseaux ADS-B (all, adsbx, adsbfi, adsblol, ...)')
     args = parseur.parse_args()
