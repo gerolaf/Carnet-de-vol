@@ -1643,7 +1643,6 @@ function renderList() {
     chartBox.className = 'fc-chart hidden';
     const chartCanvas = document.createElement('canvas');
     chartBox.appendChild(chartCanvas);
-    main.appendChild(chartBox);
 
     li.addEventListener('click', () => {
       const hidden = chartBox.classList.toggle('hidden');
@@ -1803,6 +1802,7 @@ function renderList() {
     actions.appendChild(eye);
     actions.appendChild(del);
     metaRow.appendChild(actions);
+    main.appendChild(chartBox);
 
     li.appendChild(dateCol);
     li.appendChild(main);
@@ -2400,7 +2400,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '76';
+const APP_VERSION = '77';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
