@@ -11,6 +11,11 @@ et fabrique un fichier JSON prêt à être importé dans l'app
 Usage :
   python importer-carnet.py "CrewLounge PILOTLOG Flights.csv" \
       [-o carnet-a-importer.json] [--adsbtrack ./adsbtrack] [--source all]
+
+Les traces sont téléchargées automatiquement depuis les archives
+airplanes.live (il faut curl_cffi :  uv run --with curl_cffi python ...).
+Chaque trace est mise en cache dans « cache-traces/ » : on peut interrompre
+et relancer, le script reprend où il s'était arrêté.
 """
 
 import argparse
@@ -28,14 +33,23 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+try:
+    from curl_cffi import requests as requetes_imitees
+    IMPERSONATION_DISPONIBLE = True
+except ImportError:
+    requetes_imitees = None
+    IMPERSONATION_DISPONIBLE = False
+
 ADSBDB_REG = 'https://api.adsbdb.com/v0/registration/'
 ADSBDB_MODES = 'https://api.adsbdb.com/v0/mode-s/'
 ADSBLOL_REG = 'https://api.adsb.lol/v2/reg/'
 AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
+AL_BASE = 'https://globe.airplanes.live/globe_history'
+CACHE_TRACES = 'cache-traces'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '8'
+VERSION = '9'
 
 
 def lire_codes_manuels(chemin):
@@ -356,6 +370,105 @@ def echantillonner(points, maxi):
     return [points[int(i * pas)] for i in range(maxi)]
 
 
+def telecharger_trace_al(date_jour, code, dossier_cache):
+    """Trace d'un hex pour un jour donné, depuis les archives airplanes.live.
+
+    Retourne (points, etat) avec etat parmi 'cache', 'ok', 'absent'.
+    'absent' est mémorisé par un fichier marqueur .absent (les archives du
+    passé ne réapparaissent pas) pour ne pas re-télécharger au prochain essai.
+    """
+    nom = date_jour.isoformat()
+    sous = os.path.join(dossier_cache, nom)
+    chemin = os.path.join(sous, 'trace_full_' + code + '.json')
+    marqueur = chemin + '.absent'
+    if os.path.isfile(marqueur):
+        return None, 'absent'
+    if os.path.isfile(chemin):
+        return charger_trace_json(chemin), 'cache'
+    url = (AL_BASE + '/' + nom.replace('-', '/') + '/traces/'
+           + code[-2:] + '/trace_full_' + code + '.json')
+    brut = None
+    if requetes_imitees is not None:
+        r = requetes_imitees.get(url, impersonate='chrome', timeout=90)
+        if r.status_code == 404:
+            os.makedirs(sous, exist_ok=True)
+            open(marqueur, 'wb').close()
+            return None, 'absent'
+        if r.status_code != 200:
+            raise RuntimeError('HTTP ' + str(r.status_code))
+        brut = r.content
+    else:
+        req = urllib.request.Request(url, headers={
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                          'AppleWebKit/537.36 (KHTML, like Gecko) '
+                          'Chrome/131.0.0.0 Safari/537.36',
+            'Accept': '*/*',
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                brut = resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                os.makedirs(sous, exist_ok=True)
+                open(marqueur, 'wb').close()
+                return None, 'absent'
+            raise
+    os.makedirs(sous, exist_ok=True)
+    with open(chemin, 'wb') as f:
+        f.write(brut)
+    return charger_trace_json(chemin), 'ok'
+
+
+def fabriquer_records(liste, code, points_code, vols_records):
+    """Découpe les points du code en tranches, un record par vol réussi."""
+    for vol in liste:
+        base = datetime.datetime(vol['date'].year, vol['date'].month,
+                                 vol['date'].day,
+                                 tzinfo=datetime.timezone.utc)
+        t0 = base.timestamp() + vol['to_s'] - MARGE_SECONDES
+        if vol['ldg_s'] is not None:
+            t1 = base.timestamp() + vol['ldg_s'] + MARGE_SECONDES
+            if t1 <= t0:
+                t1 += 86400
+        else:
+            t1 = t0 + 6 * 3600
+        tranche = [p for p in points_code if t0 <= p[0] <= t1]
+        if len(tranche) < 2:
+            log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
+                + ' ' + vol['dep'] + '->' + vol['arr']
+                + ' : aucune trace trouvée dans les archives.')
+            continue
+        tranche = echantillonner(tranche, MAX_POINTS)
+        premier = tranche[0]
+        dernier = tranche[-1]
+        vols_records.append({
+            'id': vol['callsign'] + '-' + vol['date'].isoformat() + '-'
+                  + code + '-' + str(int(premier[0])),
+            'callsign': vol['callsign'],
+            'callsignIcao': None,
+            'date': vol['date'].isoformat(),
+            'icao24': code,
+            'registration': vol['reg'],
+            'aircraftType': vol['model'],
+            'airline': vol['airline'],
+            'airlineIata': None,
+            'origin': {'icao': vol['dep'], 'iata': '',
+                       'lat': premier[1], 'lon': premier[2]},
+            'destination': {'icao': vol['arr'], 'iata': '',
+                            'lat': dernier[1], 'lon': dernier[2]},
+            'firstSeen': int(premier[0]),
+            'lastSeen': int(dernier[0]),
+            'path': [[int(p[0]), round(p[1], 5), round(p[2], 5),
+                      round(p[3]), 0, False] for p in tranche],
+            'source': 'airplanes.live',
+            'fetchedAt': datetime.datetime.now(
+                datetime.timezone.utc).isoformat(),
+        })
+        log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
+            + ' ' + vol['dep'] + '->' + vol['arr']
+            + ' : trace OK (' + str(len(tranche)) + ' points).')
+
+
 def main():
     parseur = argparse.ArgumentParser(
         description='CrewLounge PILOTLOG -> traces ADS-B -> Carnet de vol')
@@ -369,10 +482,15 @@ def main():
     args = parseur.parse_args()
 
     log('importer-carnet version ' + VERSION)
+    if not IMPERSONATION_DISPONIBLE:
+        log('ATTENTION : le module curl_cffi est absent : le téléchargement')
+        log('automatique des traces sera bloqué par les protections des sites.')
+        log('Relancez avec :  uv run --with curl_cffi python ../importer-carnet.py "<csv>"')
     if (not os.path.isdir(os.path.join(args.adsbtrack, 'adsbtrack'))
-            and not os.path.isdir('traces-manuelles')):
-        log('ERREUR : le code d adsbtrack (dossier « adsbtrack ») est '
-            'introuvable dans : ' + os.path.abspath(args.adsbtrack))
+            and not os.path.isdir('traces-manuelles')
+            and not IMPERSONATION_DISPONIBLE):
+        log('ERREUR : sans curl_cffi, il faut le code d adsbtrack (dossier')
+        log('« adsbtrack ») : introuvable dans ' + os.path.abspath(args.adsbtrack))
         log('Lancez le script depuis la racine du projet extrait '
             '(le dossier qui contient adsbtrack, .venv et ce script).')
         sys.exit(1)
@@ -433,66 +551,20 @@ def main():
     vols_records = []
     dossier_traces_manuelles = 'traces-manuelles'
     for code, liste in sorted(par_code.items()):
+        points_code = []
         fichier_manuel = os.path.join(dossier_traces_manuelles,
                                       'trace_full_' + code + '.json')
         if os.path.isfile(fichier_manuel):
-            log('[' + code + '] Trace manuelle trouvée dans '
-                + dossier_traces_manuelles + ' : on l utilise directement.')
             try:
-                points_code = charger_trace_json(fichier_manuel)
+                points_code.extend(charger_trace_json(fichier_manuel))
+                log('[' + code + '] Trace manuelle trouvée dans '
+                    + dossier_traces_manuelles + ' ('
+                    + str(len(points_code)) + ' points).')
             except Exception as e:
-                log('  ERREUR lecture trace manuelle : ' + str(e))
-                continue
-            log('  ' + str(len(points_code)) + ' points de trace chargés.')
-        else:
-            points_code = None
-        if points_code is None:
-            dates = [v['date'] for v in liste]
-            debut = min(dates).isoformat()
-            fin = max(dates).isoformat()
-            log('[' + code + '] Téléchargement des archives ' + debut
-                + ' -> ' + fin + ' (source ' + args.source + ')... '
-                + 'peut prendre plusieurs minutes.')
-            try:
-                lancer_adsbtrack(
-                    ['fetch', '--hex', code, '--start', debut,
-                     '--end', fin, '--source', args.source],
-                    args.adsbtrack)
-            except Exception as e:
-                log('  Avertissement : téléchargement interrompu ('
-                    + str(e) + ')')
-                log('  On tente quand même avec ce qui est déjà en base.')
+                log('[' + code + '] ERREUR lecture trace manuelle : '
+                    + str(e))
 
-            dossier_export = os.path.abspath(
-                os.path.join('exports-script', code))
-            os.makedirs(dossier_export, exist_ok=True)
-            fenetre = debut + ':' + fin
-            log('[' + code + '] Extraction de la trace brute...')
-            try:
-                lancer_adsbtrack(
-                    ['export', '--hex', code, '--window', fenetre,
-                     '--out', dossier_export],
-                    args.adsbtrack)
-            except Exception as e:
-                if 'nothing to export' in str(e):
-                    log('  Aucune donnée dans les archives pour ces dates '
-                        '(trou de couverture des réseaux, ou dates hors '
-                        'archives). On réessaiera plus tard.')
-                    continue
-                log('  ERREUR export : ' + str(e))
-                continue
-            traces = sorted(glob.glob(
-                os.path.join(dossier_export, 'trace_*.csv')))
-            if not traces:
-                log('  Aucun fichier de trace produit pour ' + code + '.')
-                continue
-            try:
-                points_code = charger_trace(traces[-1])
-            except Exception as e:
-                log('  ERREUR lecture trace : ' + str(e))
-                continue
-            log('  ' + str(len(points_code)) + ' points de trace chargés.')
-
+        jours = {}
         for vol in liste:
             base = datetime.datetime(vol['date'].year, vol['date'].month,
                                      vol['date'].day,
@@ -504,41 +576,91 @@ def main():
                     t1 += 86400
             else:
                 t1 = t0 + 6 * 3600
-            tranche = [p for p in points_code if t0 <= p[0] <= t1]
-            if len(tranche) < 2:
-                log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
-                    + ' ' + vol['dep'] + '->' + vol['arr']
-                    + ' : aucune trace trouvée dans les archives.')
+            jours[datetime.datetime.fromtimestamp(
+                t0, datetime.timezone.utc).date()] = True
+            jours[datetime.datetime.fromtimestamp(
+                t1, datetime.timezone.utc).date()] = True
+
+        if jours:
+            liste_jours = sorted(jours)
+            log('[' + code + '] ' + str(len(liste_jours))
+                + ' jour(s) de trace à récupérer (airplanes.live)...')
+            manquants = 0
+            for i, jour in enumerate(liste_jours, 1):
+                try:
+                    points, etat = telecharger_trace_al(
+                        jour, code, CACHE_TRACES)
+                except Exception as e:
+                    manquants += 1
+                    log('  ' + jour.isoformat() + ' : échec ('
+                        + str(e).strip()[:150] + ')')
+                    time.sleep(1.0)
+                    continue
+                if points:
+                    points_code.extend(points)
+                else:
+                    manquants += 1
+                if etat != 'cache':
+                    time.sleep(0.4)
+                if i % 25 == 0:
+                    log('  ... ' + str(i) + '/' + str(len(liste_jours))
+                        + ' jour(s)')
+            resume = str(len(points_code)) + ' points'
+            if manquants:
+                resume += ' ; ' + str(manquants) + ' jour(s) sans trace'
+            log('[' + code + '] ' + resume + '.')
+        points_code.sort()
+
+        if points_code:
+            fabriquer_records(liste, code, points_code, vols_records)
+            continue
+
+        dates = [v['date'] for v in liste]
+        debut = min(dates).isoformat()
+        fin = max(dates).isoformat()
+        log('[' + code + '] Repli : téléchargement des archives via '
+            + 'adsbtrack ' + debut + ' -> ' + fin + ' (source '
+            + args.source + ')... peut prendre plusieurs minutes.')
+        try:
+            lancer_adsbtrack(
+                ['fetch', '--hex', code, '--start', debut,
+                 '--end', fin, '--source', args.source],
+                args.adsbtrack)
+        except Exception as e:
+            log('  Avertissement : téléchargement interrompu ('
+                + str(e) + ')')
+            log('  On tente quand même avec ce qui est déjà en base.')
+
+        dossier_export = os.path.abspath(
+            os.path.join('exports-script', code))
+        os.makedirs(dossier_export, exist_ok=True)
+        fenetre = debut + ':' + fin
+        log('[' + code + '] Extraction de la trace brute...')
+        try:
+            lancer_adsbtrack(
+                ['export', '--hex', code, '--window', fenetre,
+                 '--out', dossier_export],
+                args.adsbtrack)
+        except Exception as e:
+            if 'nothing to export' in str(e):
+                log('  Aucune donnée dans les archives pour ces dates '
+                    '(trou de couverture des réseaux, ou dates hors '
+                    'archives). On réessaiera plus tard.')
                 continue
-            tranche = echantillonner(tranche, MAX_POINTS)
-            premier = tranche[0]
-            dernier = tranche[-1]
-            vols_records.append({
-                'id': vol['callsign'] + '-' + vol['date'].isoformat() + '-'
-                      + code + '-' + str(int(premier[0])),
-                'callsign': vol['callsign'],
-                'callsignIcao': None,
-                'date': vol['date'].isoformat(),
-                'icao24': code,
-                'registration': vol['reg'],
-                'aircraftType': vol['model'],
-                'airline': vol['airline'],
-                'airlineIata': None,
-                'origin': {'icao': vol['dep'], 'iata': '',
-                           'lat': premier[1], 'lon': premier[2]},
-                'destination': {'icao': vol['arr'], 'iata': '',
-                                'lat': dernier[1], 'lon': dernier[2]},
-                'firstSeen': int(premier[0]),
-                'lastSeen': int(dernier[0]),
-                'path': [[int(p[0]), round(p[1], 5), round(p[2], 5),
-                          round(p[3]), 0, False] for p in tranche],
-                'source': 'adsbtrack',
-                'fetchedAt': datetime.datetime.now(
-                    datetime.timezone.utc).isoformat(),
-            })
-            log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
-                + ' ' + vol['dep'] + '->' + vol['arr']
-                + ' : trace OK (' + str(len(tranche)) + ' points).')
+            log('  ERREUR export : ' + str(e))
+            continue
+        traces = sorted(glob.glob(
+            os.path.join(dossier_export, 'trace_*.csv')))
+        if not traces:
+            log('  Aucun fichier de trace produit pour ' + code + '.')
+            continue
+        try:
+            points_code = charger_trace(traces[-1])
+        except Exception as e:
+            log('  ERREUR lecture trace : ' + str(e))
+            continue
+        log('  ' + str(len(points_code)) + ' points de trace chargés.')
+        fabriquer_records(liste, code, points_code, vols_records)
 
     log('')
     log('Résultat : ' + str(len(vols_records))
