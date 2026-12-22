@@ -1646,6 +1646,7 @@ function renderList() {
 
     li.addEventListener('click', () => {
       const hidden = chartBox.classList.toggle('hidden');
+      li.classList.toggle('expanded', !hidden);
       if (!hidden) requestAnimationFrame(() => drawFlightChart(f, chartCanvas, 230));
     });
 
@@ -1775,7 +1776,7 @@ function renderList() {
     actions.className = 'flight-actions';
     const eye = document.createElement('button');
     eye.type = 'button';
-    eye.textContent = visibleIds.has(f.id) ? '👁 Masquer' : '🚫 Afficher';
+    eye.textContent = visibleIds.has(f.id) ? '👁' : '🚫';
     eye.title = visibleIds.has(f.id) ? 'Masquer cette trace' : 'Afficher cette trace';
     eye.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1786,7 +1787,7 @@ function renderList() {
     });
     const del = document.createElement('button');
     del.type = 'button';
-    del.textContent = '🗑 Supprimer';
+    del.textContent = '🗑';
     del.title = 'Supprimer ce vol';
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -2404,7 +2405,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '80';
+const APP_VERSION = '81';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
