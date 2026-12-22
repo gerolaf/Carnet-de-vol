@@ -34,6 +34,7 @@ AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
+VERSION = '3'
 
 
 def log(msg):
@@ -200,7 +201,11 @@ def lancer_adsbtrack(args, dossier_adsbtrack):
             executable = candidat
             break
     cmd = [executable, '-m', 'adsbtrack.cli'] + args
-    res = subprocess.run(cmd, cwd=dossier_adsbtrack,
+    env = dict(os.environ)
+    ancien = env.get('PYTHONPATH') or ''
+    env['PYTHONPATH'] = dossier_adsbtrack + (
+        os.pathsep + ancien if ancien else '')
+    res = subprocess.run(cmd, cwd=dossier_adsbtrack, env=env,
                          capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(
@@ -295,9 +300,12 @@ def main():
                          help='réseaux ADS-B (all, adsbx, adsbfi, adsblol, ...)')
     args = parseur.parse_args()
 
-    if not os.path.isdir(args.adsbtrack):
-        log('ERREUR : dossier adsbtrack introuvable : ' + args.adsbtrack)
-        log('Suivez le GUIDE.md (étape « installer adsbtrack »).')
+    log('importer-carnet version ' + VERSION)
+    if not os.path.isdir(os.path.join(args.adsbtrack, 'adsbtrack')):
+        log('ERREUR : le code d adsbtrack (dossier « adsbtrack ») est '
+            'introuvable dans : ' + os.path.abspath(args.adsbtrack))
+        log('Lancez le script depuis la racine du projet extrait '
+            '(le dossier qui contient adsbtrack, .venv et ce script).')
         sys.exit(1)
     if not os.path.isfile(args.csv):
         log('ERREUR : fichier CSV introuvable : ' + args.csv)
