@@ -1361,12 +1361,12 @@ function flightSeries(f) {
   });
 }
 
-function drawFlightChart(f) {
-  const canvas = els.chartCanvas;
+function drawFlightChart(f, targetCanvas, chartH) {
+  const canvas = targetCanvas || els.chartCanvas;
   const series = flightSeries(f);
   const dpr = window.devicePixelRatio || 1;
   const w = Math.max(280, (canvas.parentElement.clientWidth || 600) - 24);
-  const h = 300;
+  const h = chartH || 300;
   const m = { l: 56, r: 56, t: 12, b: 30 };
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
@@ -1379,14 +1379,8 @@ function drawFlightChart(f) {
 
   const t0 = series[0].t;
   const t1 = series[series.length - 1].t;
-  let maxAlt = 0;
-  let maxKt = 0;
-  for (const p of series) {
-    if (p.alt > maxAlt) maxAlt = p.alt;
-    if (p.kt !== null && p.kt > maxKt) maxKt = p.kt;
-  }
-  maxAlt = Math.max(1000, Math.ceil((maxAlt * 1.1) / 1000) * 1000);
-  maxKt = Math.max(50, Math.ceil((maxKt * 1.1) / 50) * 50);
+  const maxAlt = 43000;
+  const maxKt = 600;
   const x = (t) => m.l + (t - t0) / (t1 - t0 || 1) * (w - m.l - m.r);
   const yAlt = (a) => h - m.b - (a / maxAlt) * (h - m.t - m.b);
   const yKt = (k) => h - m.b - (k / maxKt) * (h - m.t - m.b);
@@ -1645,7 +1639,16 @@ function renderList() {
     li.className = 'flight-card' + (visibleIds.has(f.id) ? '' : ' hidden-flight');
     const complete = traceComplete(f);
     if (!complete) li.className += ' incomplete';
-    li.addEventListener('click', () => openFlightChart(f));
+    const chartBox = document.createElement('div');
+    chartBox.className = 'fc-chart hidden';
+    const chartCanvas = document.createElement('canvas');
+    chartBox.appendChild(chartCanvas);
+    main.appendChild(chartBox);
+
+    li.addEventListener('click', () => {
+      const hidden = chartBox.classList.toggle('hidden');
+      if (!hidden) requestAnimationFrame(() => drawFlightChart(f, chartCanvas, 230));
+    });
 
     const stats = airStats(f);
     const [yy, mm, dd] = (f.date || '').split('-');
@@ -1951,7 +1954,18 @@ function drawMap() {
   const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
   const bounds = [];
   const airports = new Map();
-
+  const airportCounts = new Map();
+  let maxAirportCount = 1;
+  shown.forEach((f) => {
+    [f.origin, f.destination].forEach((place) => {
+      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        const code = airportLabel(place);
+        const n = (airportCounts.get(code) || 0) + 1;
+        airportCounts.set(code, n);
+        if (n > maxAirportCount) maxAirportCount = n;
+      }
+    });
+  });
   shown.forEach((f) => {
     const pts = pathPoints(f);
     if (pts.length) bounds.push(...pts);
@@ -2022,10 +2036,11 @@ function drawMap() {
     }
     [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        const cnt = airportCounts.get(airportLabel(place)) || 1;
         L.circleMarker([place.lat, place.lon], {
           radius: 4,
           color: shadeMode === 'alt' ? '#1f2933' : flightColor(f, scale),
-          fillOpacity: 0.9,
+          fillOpacity: 0.3 + 0.6 * (cnt / maxAirportCount),
         }).on('click', () => {
             const c = map.getCenter();
             const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
@@ -2385,7 +2400,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '75';
+const APP_VERSION = '76';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
