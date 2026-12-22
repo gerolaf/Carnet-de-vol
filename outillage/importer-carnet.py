@@ -19,12 +19,18 @@ import datetime
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 ADSBDB_REG = 'https://api.adsbdb.com/v0/registration/'
+ADSBDB_MODES = 'https://api.adsbdb.com/v0/mode-s/'
+ADSBLOL_REG = 'https://api.adsb.lol/v2/reg/'
+AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
@@ -34,16 +40,36 @@ def log(msg):
     print(msg, flush=True)
 
 
-def hex_from_reg(reg):
-    """Immatriculation -> code ICAO 24 bits via adsbdb."""
+def extraire_hex(obj):
+    """Cherche une valeur « code avion » (6 chiffres hexa) dans un JSON."""
+    if isinstance(obj, dict):
+        for cle in ('hex', 'mode_s', 'icao24', 'icao', 'ICAO24'):
+            v = obj.get(cle)
+            if isinstance(v, str) and re.fullmatch(r'[0-9a-fA-F]{6}', v.strip()):
+                return v.strip().lower()
+        for v in obj.values():
+            r = extraire_hex(v)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = extraire_hex(v)
+            if r:
+                return r
+    return None
+
+
+def lire_json(url, timeout=30):
+    req = urllib.request.Request(url, headers={'User-Agent': UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def hex_via_adsbdb_reg(reg):
     base = reg.strip().upper()
-    candidats = [base, ''.join(c for c in base if c.isalnum())]
-    for candidat in candidats:
-        url = ADSBDB_REG + candidat
-        req = urllib.request.Request(url, headers={'User-Agent': UA})
+    for candidat in [base, ''.join(c for c in base if c.isalnum())]:
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                data = json.load(r)
+            data = lire_json(ADSBDB_REG + candidat)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 continue
@@ -52,6 +78,52 @@ def hex_from_reg(reg):
         mode_s = (resp.get('mode_s') or '').strip().lower()
         if len(mode_s) == 6:
             return mode_s
+    return None
+
+
+def hex_via_live(url):
+    data = lire_json(url)
+    avions = data.get('ac') or []
+    for avion in avions:
+        code = (avion.get('hex') or '').strip().lower()
+        if len(code) == 6:
+            return code
+    return None
+
+
+def hex_via_adsbdb_modes(indicatif):
+    try:
+        data = lire_json(ADSBDB_MODES + urllib.parse.quote(indicatif))
+    except urllib.error.HTTPError:
+        return None
+    return extraire_hex(data)
+
+
+def hex_from_reg(reg, indicatifs=()):
+    """Immatriculation -> code ICAO 24 bits, en essayant plusieurs bases."""
+    essais = [
+        ('adsbdb', lambda: hex_via_adsbdb_reg(reg)),
+        ('adsb.lol', lambda: hex_via_live(ADSBLOL_REG + urllib.parse.quote(reg))),
+        ('airplanes.live', lambda: hex_via_live(AIRPLANESLIVE_REG + urllib.parse.quote(reg))),
+    ]
+    for nom, fonction in essais:
+        try:
+            code = fonction()
+        except Exception as e:
+            log('  ' + reg + ' : ' + nom + ' indisponible (' + str(e) + ')')
+            continue
+        if code:
+            return code
+        time.sleep(1)
+    for indicatif in indicatifs:
+        try:
+            code = hex_via_adsbdb_modes(indicatif)
+        except Exception:
+            continue
+        if code:
+            log('  ' + reg + ' : code trouvé via l indicatif ' + indicatif
+                + ' (attention : l avion de ce jour peut différer)')
+            return code
     return None
 
 
@@ -228,10 +300,15 @@ def main():
 
     immats = sorted({v['reg'] for v in vols})
     log('Immatriculations : ' + ', '.join(immat for immat in immats))
+    par_indicatifs = {}
+    for vol in vols:
+        if vol['callsign'] != '?':
+            par_indicatifs.setdefault(vol['reg'], set()).add(vol['callsign'])
     codes = {}
+    immats_echec = []
     for immat in immats:
         try:
-            code = hex_from_reg(immat)
+            code = hex_from_reg(immat, sorted(par_indicatifs.get(immat, [])))
         except Exception as e:
             code = None
             log('  ' + immat + ' : recherche du code impossible (' + str(e) + ')')
@@ -239,7 +316,14 @@ def main():
             codes[immat] = code
             log('  ' + immat + ' -> ' + code)
         else:
-            log('  ' + immat + ' : code introuvable, vols ignorés.')
+            immats_echec.append(immat)
+            log('  ' + immat + ' : code introuvable pour le moment.')
+    if immats_echec:
+        log('')
+        log('Avions non trouvés : ' + ', '.join(immats_echec))
+        log('Les bases « en direct » ne voient que les avions en vol.')
+        log('Relancez ce script plus tard (pendant que ces avions volent) :')
+        log('le reste est conservé, seuls les codes manquants seront recherchés.')
 
     par_code = {}
     for vol in vols:
