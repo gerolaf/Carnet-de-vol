@@ -36,14 +36,22 @@ def log(msg):
 
 def hex_from_reg(reg):
     """Immatriculation -> code ICAO 24 bits via adsbdb."""
-    url = ADSBDB_REG + reg.strip().upper()
-    req = urllib.request.Request(url, headers={'User-Agent': UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.load(r)
-    resp = data.get('response') or {}
-    mode_s = (resp.get('mode_s') or '').strip().lower()
-    if len(mode_s) == 6:
-        return mode_s
+    base = reg.strip().upper()
+    candidats = [base, ''.join(c for c in base if c.isalnum())]
+    for candidat in candidats:
+        url = ADSBDB_REG + candidat
+        req = urllib.request.Request(url, headers={'User-Agent': UA})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                continue
+            raise
+        resp = data.get('response') or {}
+        mode_s = (resp.get('mode_s') or '').strip().lower()
+        if len(mode_s) == 6:
+            return mode_s
     return None
 
 
