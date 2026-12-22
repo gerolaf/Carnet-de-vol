@@ -1775,7 +1775,7 @@ function renderList() {
     actions.className = 'flight-actions';
     const eye = document.createElement('button');
     eye.type = 'button';
-    eye.textContent = visibleIds.has(f.id) ? '👁' : '🚫';
+    eye.textContent = visibleIds.has(f.id) ? '👁 Masquer' : '🚫 Afficher';
     eye.title = visibleIds.has(f.id) ? 'Masquer cette trace' : 'Afficher cette trace';
     eye.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1786,7 +1786,7 @@ function renderList() {
     });
     const del = document.createElement('button');
     del.type = 'button';
-    del.textContent = '🗑';
+    del.textContent = '🗑 Supprimer';
     del.title = 'Supprimer ce vol';
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -1802,6 +1802,7 @@ function renderList() {
     actions.appendChild(eye);
     actions.appendChild(del);
     metaRow.appendChild(actions);
+    main.appendChild(metaRow);
     main.appendChild(chartBox);
 
     li.appendChild(dateCol);
@@ -2064,9 +2065,9 @@ function drawMap() {
     map.fitBounds(L.latLngBounds(bounds).pad(0.05));
   }
 
-  for (const [code, place] of airports) {
+  for (const place of airports.values()) {
     L.marker([place.lat, place.lon], {
-      icon: L.divIcon({ className: 'airport-label', html: '<span>' + code + '</span>', iconSize: [0, 0] }),
+      icon: L.divIcon({ className: 'airport-label', html: '<span>' + airportLabel(place) + '</span>', iconSize: [0, 0] }),
       interactive: false,
       keyboard: false,
     }).addTo(traceLayer);
@@ -2403,7 +2404,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '79';
+const APP_VERSION = '80';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
