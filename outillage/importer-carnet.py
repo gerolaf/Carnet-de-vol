@@ -34,7 +34,7 @@ AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '6'
+VERSION = '7'
 
 
 def lire_codes_manuels(chemin):
@@ -262,10 +262,23 @@ def parse_point(valeur):
 
 
 def charger_trace_json(chemin):
-    """Lit une trace readsb (trace_full_*.json) téléchargée à la main."""
+    """Lit une trace readsb (trace_full_*.json) téléchargée à la main.
+
+    Format : objet d'en-tête (avec « timestamp » = début du fichier) puis
+    liste « trace » de points dont l'heure est RELATIVE à ce début.
+    """
     with open(chemin, encoding='utf-8') as f:
         data = json.load(f)
-    entrees = data if isinstance(data, list) else (data.get('trace') or [])
+    base = 0.0
+    if isinstance(data, dict):
+        brut = data.get('timestamp')
+        if isinstance(brut, (int, float)):
+            base = float(brut)
+        entrees = data.get('trace') or []
+    elif isinstance(data, list):
+        entrees = data
+    else:
+        entrees = []
     points = []
     for e in entrees:
         if not isinstance(e, list) or len(e) < 3:
@@ -273,6 +286,8 @@ def charger_trace_json(chemin):
         t, lat, lon = e[0], e[1], e[2]
         if not all(isinstance(v, (int, float)) for v in (t, lat, lon)):
             continue
+        if t < 1e9:
+            t += base
         alt = e[3] if len(e) > 3 and isinstance(e[3], (int, float)) else 0
         if t > 1e12:
             t /= 1000.0
