@@ -17,6 +17,7 @@ import argparse
 import csv
 import datetime
 import glob
+import io
 import json
 import os
 import re
@@ -34,7 +35,7 @@ AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '7'
+VERSION = '8'
 
 
 def lire_codes_manuels(chemin):
@@ -175,37 +176,49 @@ def parse_date(s):
     return None
 
 
+def lire_texte(chemin):
+    """Lit un fichier texte en essayant UTF-8 puis les encodages Windows/Accents."""
+    with open(chemin, 'rb') as f:
+        brut = f.read()
+    for enc in ('utf-8-sig', 'cp1252', 'latin-1'):
+        try:
+            return brut.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return brut.decode('latin-1', errors='replace')
+
+
 def lire_csv(chemin):
     vols = []
-    with open(chemin, encoding='utf-8-sig', newline='') as f:
-        lecteur = csv.DictReader(f, delimiter=';')
-        for brut in lecteur:
-            date = parse_date(brut.get('PILOTLOG_DATE'))
-            reg = (brut.get('AC_REG') or '').strip().upper()
-            dep = (brut.get('AF_DEP') or '').strip().upper()
-            arr = (brut.get('AF_ARR') or '').strip().upper()
-            if not date or not reg or not dep or not arr:
-                continue
-            to_s = parse_heure(brut.get('TIME_TO'))
-            ldg_s = parse_heure(brut.get('TIME_LDG'))
-            if to_s is None:
-                continue
-            modele = ' '.join(
-                x for x in [(brut.get('AC_MAKE') or '').strip(),
-                            (brut.get('AC_MODEL') or '').strip(),
-                            (brut.get('AC_VARIANT') or '').strip()] if x
-            ) or None
-            vols.append({
-                'date': date,
-                'callsign': (brut.get('FLIGHTNUMBER') or '').strip().upper() or '?',
-                'dep': dep,
-                'arr': arr,
-                'to_s': to_s,
-                'ldg_s': ldg_s,
-                'reg': reg,
-                'model': modele,
-                'airline': (brut.get('OPERATOR') or '').strip() or None,
-            })
+    f = io.StringIO(lire_texte(chemin))
+    lecteur = csv.DictReader(f, delimiter=';')
+    for brut in lecteur:
+        date = parse_date(brut.get('PILOTLOG_DATE'))
+        reg = (brut.get('AC_REG') or '').strip().upper()
+        dep = (brut.get('AF_DEP') or '').strip().upper()
+        arr = (brut.get('AF_ARR') or '').strip().upper()
+        if not date or not reg or not dep or not arr:
+            continue
+        to_s = parse_heure(brut.get('TIME_TO'))
+        ldg_s = parse_heure(brut.get('TIME_LDG'))
+        if to_s is None:
+            continue
+        modele = ' '.join(
+            x for x in [(brut.get('AC_MAKE') or '').strip(),
+                        (brut.get('AC_MODEL') or '').strip(),
+                        (brut.get('AC_VARIANT') or '').strip()] if x
+        ) or None
+        vols.append({
+            'date': date,
+            'callsign': (brut.get('FLIGHTNUMBER') or '').strip().upper() or '?',
+            'dep': dep,
+            'arr': arr,
+            'to_s': to_s,
+            'ldg_s': ldg_s,
+            'reg': reg,
+            'model': modele,
+            'airline': (brut.get('OPERATOR') or '').strip() or None,
+        })
     return vols
 
 

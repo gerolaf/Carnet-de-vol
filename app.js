@@ -1959,8 +1959,17 @@ function drawMap() {
   const airportCounts = new Map();
   let maxAirportCount = 1;
   const placeKey = (place) => place.lat.toFixed(1) + '/' + place.lon.toFixed(1);
+  const snapPlace = (place) => {
+    if (!place) return place;
+    const db = (iataDb && place.icao && iataDb[place.icao.toUpperCase()]) || null;
+    if (db && Number.isFinite(db[2]) && Number.isFinite(db[3])) {
+      return Object.assign({}, place, { lat: db[2], lon: db[3] });
+    }
+    return place;
+  };
   shown.forEach((f) => {
-    [f.origin, f.destination].forEach((place) => {
+    [f.origin, f.destination].forEach((p) => {
+      const place = snapPlace(p);
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const code = placeKey(place);
         const n = (airportCounts.get(code) || 0) + 1;
@@ -1972,7 +1981,8 @@ function drawMap() {
   shown.forEach((f) => {
     const pts = pathPoints(f);
     if (pts.length) bounds.push(...pts);
-    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place]) => {
+    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([p]) => {
+      const place = snapPlace(p);
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const code = placeKey(place);
         if (!airports.has(code)) airports.set(code, place);
@@ -2025,7 +2035,8 @@ function drawMap() {
   shown.forEach((f) => {
     const pts = pathPoints(f);
     if (pts.length) {
-      [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([place, pt]) => {
+      [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([p, pt]) => {
+        const place = snapPlace(p);
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) &&
             haversineKm(place.lat, place.lon, pt[0], pt[1]) > 2) {
           L.polyline([[place.lat, place.lon], pt], {
@@ -2037,7 +2048,8 @@ function drawMap() {
         }
       });
     }
-    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
+    [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([p, label]) => {
+      const place = snapPlace(p);
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const cnt = airportCounts.get(placeKey(place)) || 1;
         L.circleMarker([place.lat, place.lon], {
@@ -2405,7 +2417,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '81';
+const APP_VERSION = '82';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
