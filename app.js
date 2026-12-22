@@ -1956,10 +1956,11 @@ function drawMap() {
   const airports = new Map();
   const airportCounts = new Map();
   let maxAirportCount = 1;
+  const placeKey = (place) => place.lat.toFixed(1) + '/' + place.lon.toFixed(1);
   shown.forEach((f) => {
     [f.origin, f.destination].forEach((place) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
-        const code = airportLabel(place);
+        const code = placeKey(place);
         const n = (airportCounts.get(code) || 0) + 1;
         airportCounts.set(code, n);
         if (n > maxAirportCount) maxAirportCount = n;
@@ -1971,7 +1972,7 @@ function drawMap() {
     if (pts.length) bounds.push(...pts);
     [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
-        const code = airportLabel(place);
+        const code = placeKey(place);
         if (!airports.has(code)) airports.set(code, place);
       }
     });
@@ -2036,7 +2037,7 @@ function drawMap() {
     }
     [[f.origin, 'Départ'], [f.destination, 'Arrivée']].forEach(([place, label]) => {
       if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
-        const cnt = airportCounts.get(airportLabel(place)) || 1;
+        const cnt = airportCounts.get(placeKey(place)) || 1;
         L.circleMarker([place.lat, place.lon], {
           radius: 4,
           color: shadeMode === 'alt' ? '#1f2933' : flightColor(f, scale),
@@ -2402,7 +2403,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '78';
+const APP_VERSION = '79';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
