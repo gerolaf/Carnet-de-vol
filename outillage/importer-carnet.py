@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+importer-carnet.py — Carnet de vol : de CrewLounge PILOTLOG aux traces ADS-B.
+
+Lit un export CSV de CrewLounge PILOTLOG (séparateur « ; »), retrouve les
+traces des vols dans les archives ADS-B via adsbtrack (plusieurs réseaux),
+et fabrique un fichier JSON prêt à être importé dans l'app
+« Carnet de vol » avec le bouton Importer.
+
+Usage :
+  python importer-carnet.py "CrewLounge PILOTLOG Flights.csv" \
+      [-o carnet-a-importer.json] [--adsbtrack ./adsbtrack] [--source all]
+"""
+
+import argparse
+import csv
+import datetime
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+ADSBDB_REG = 'https://api.adsbdb.com/v0/registration/'
+UA = 'carnet-de-vol-import/1.0'
+MAX_POINTS = 400
+MARGE_SECONDES = 300
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def hex_from_reg(reg):
+    """Immatriculation -> code ICAO 24 bits via adsbdb."""
+    url = ADSBDB_REG + reg.strip().upper()
+    req = urllib.request.Request(url, headers={'User-Agent': UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)
+    resp = data.get('response') or {}
+    mode_s = (resp.get('mode_s') or '').strip().lower()
+    if len(mode_s) == 6:
+        return mode_s
+    return None
+
+
+def parse_heure(s):
+    """'5:01' ou '05:01' -> secondes depuis minuit."""
+    s = (s or '').strip()
+    if not s:
+        return None
+    parts = s.split(':')
+    try:
+        h = int(parts[0])
+        m = int(parts[1]) if len(parts) > 1 else 0
+        sec = int(parts[2]) if len(parts) > 2 else 0
+        return h * 3600 + m * 60 + sec
+    except (ValueError, IndexError):
+        return None
+
+
+def parse_date(s):
+    """'22/11/2026' -> date."""
+    s = (s or '').strip()
+    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y'):
+        try:
+            return datetime.datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def lire_csv(chemin):
+    vols = []
+    with open(chemin, encoding='utf-8-sig', newline='') as f:
+        lecteur = csv.DictReader(f, delimiter=';')
+        for brut in lecteur:
+            date = parse_date(brut.get('PILOTLOG_DATE'))
+            reg = (brut.get('AC_REG') or '').strip().upper()
+            dep = (brut.get('AF_DEP') or '').strip().upper()
+            arr = (brut.get('AF_ARR') or '').strip().upper()
+            if not date or not reg or not dep or not arr:
+                continue
+            to_s = parse_heure(brut.get('TIME_TO'))
+            ldg_s = parse_heure(brut.get('TIME_LDG'))
+            if to_s is None:
+                continue
+            modele = ' '.join(
+                x for x in [(brut.get('AC_MAKE') or '').strip(),
+                            (brut.get('AC_MODEL') or '').strip(),
+                            (brut.get('AC_VARIANT') or '').strip()] if x
+            ) or None
+            vols.append({
+                'date': date,
+                'callsign': (brut.get('FLIGHTNUMBER') or '').strip().upper() or '?',
+                'dep': dep,
+                'arr': arr,
+                'to_s': to_s,
+                'ldg_s': ldg_s,
+                'reg': reg,
+                'model': modele,
+                'airline': (brut.get('OPERATOR') or '').strip() or None,
+            })
+    return vols
+
+
+def lancer_adsbtrack(args, dossier_adsbtrack):
+    cmd = [sys.executable, '-m', 'adsbtrack.cli'] + args
+    res = subprocess.run(cmd, cwd=dossier_adsbtrack,
+                         capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(
+            'adsbtrack ' + ' '.join(args) + ' a échoué :\n'
+            + (res.stderr or res.stdout or '').strip()[-800:]
+        )
+    return res.stdout
+
+
+def alt_float(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def parse_point(valeur):
+    """Unix (s ou ms) ou ISO -> secondes unix."""
+    v = (valeur or '').strip()
+    if not v:
+        return None
+    if v.replace('.', '', 1).isdigit():
+        n = float(v)
+        if n > 1e12:
+            n /= 1000.0
+        elif n > 1e10:
+            n /= 1000.0
+        return n
+    for fmt in ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S'):
+        try:
+            dt = datetime.datetime.strptime(v.replace('Z', ''), fmt)
+            return dt.replace(tzinfo=datetime.timezone.utc).timestamp()
+        except ValueError:
+            continue
+    return None
+
+
+def charger_trace(chemin_csv):
+    colonnes = {}
+    with open(chemin_csv, encoding='utf-8-sig', newline='') as f:
+        lecteur = csv.DictReader(f)
+        en_tetes = [h.strip().lower() for h in (lecteur.fieldnames or [])]
+
+        def col(*noms):
+            for n in noms:
+                if n in en_tetes:
+                    return en_tetes.index(n)
+            return None
+
+        colonnes['t'] = col('time', 'timestamp', 'unix_ts', 'unix_time', 'msg_time')
+        colonnes['lat'] = col('lat', 'latitude')
+        colonnes['lon'] = col('lon', 'lng', 'longitude')
+        colonnes['alt'] = col('alt', 'altitude', 'alt_ft', 'alt_baro')
+        if colonnes['t'] is None or colonnes['lat'] is None or colonnes['lon'] is None:
+            raise RuntimeError('colonnes introuvables : ' + ', '.join(en_tetes[:12]))
+
+        points = []
+        for ligne in lecteur:
+            valeurs = list(ligne.values()) if ligne else []
+            if len(valeurs) < max(colonnes.values()) + 1:
+                continue
+            t = parse_point(valeurs[colonnes['t']])
+            try:
+                lat = float(valeurs[colonnes['lat']])
+                lon = float(valeurs[colonnes['lon']])
+            except (TypeError, ValueError):
+                continue
+            if t is None or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
+                continue
+            alt = alt_float(valeurs[colonnes['alt']]) if colonnes['alt'] is not None else 0.0
+            points.append((t, lat, lon, alt))
+    points.sort(key=lambda p: p[0])
+    return points
+
+
+def echantillonner(points, maxi):
+    if len(points) <= maxi:
+        return points
+    pas = len(points) / maxi
+    return [points[int(i * pas)] for i in range(maxi)]
+
+
+def main():
+    parseur = argparse.ArgumentParser(
+        description='CrewLounge PILOTLOG -> traces ADS-B -> Carnet de vol')
+    parseur.add_argument('csv', help='export CrewLounge PILOTLOG (fichier .csv)')
+    parseur.add_argument('-o', '--out', default='carnet-a-importer.json',
+                         help='fichier JSON à importer dans l app')
+    parseur.add_argument('--adsbtrack', default='./adsbtrack',
+                         help='dossier du clone adsbtrack (défaut : ./adsbtrack)')
+    parseur.add_argument('--source', default='all',
+                         help='réseaux ADS-B (all, adsbx, adsbfi, adsblol, ...)')
+    args = parseur.parse_args()
+
+    if not os.path.isdir(args.adsbtrack):
+        log('ERREUR : dossier adsbtrack introuvable : ' + args.adsbtrack)
+        log('Suivez le GUIDE.md (étape « installer adsbtrack »).')
+        sys.exit(1)
+    if not os.path.isfile(args.csv):
+        log('ERREUR : fichier CSV introuvable : ' + args.csv)
+        sys.exit(1)
+
+    log('Lecture du carnet : ' + args.csv)
+    vols = lire_csv(args.csv)
+    log(str(len(vols)) + ' vols dans le carnet.')
+    if not vols:
+        sys.exit(0)
+
+    immats = sorted({v['reg'] for v in vols})
+    log('Immatriculations : ' + ', '.join(immat for immat in immats))
+    codes = {}
+    for immat in immats:
+        try:
+            code = hex_from_reg(immat)
+        except Exception as e:
+            code = None
+            log('  ' + immat + ' : recherche du code impossible (' + str(e) + ')')
+        if code:
+            codes[immat] = code
+            log('  ' + immat + ' -> ' + code)
+        else:
+            log('  ' + immat + ' : code introuvable, vols ignorés.')
+
+    par_code = {}
+    for vol in vols:
+        code = codes.get(vol['reg'])
+        if code:
+            par_code.setdefault(code, []).append(vol)
+
+    vols_records = []
+    for code, liste in sorted(par_code.items()):
+        dates = [v['date'] for v in liste]
+        debut = min(dates).isoformat()
+        fin = max(dates).isoformat()
+        log('[' + code + '] Téléchargement des archives ' + debut
+            + ' -> ' + fin + ' (source ' + args.source + ')... '
+            + 'peut prendre plusieurs minutes.')
+        try:
+            lancer_adsbtrack(
+                ['fetch', '--hex', code, '--start', debut,
+                 '--end', fin, '--source', args.source],
+                args.adsbtrack)
+        except Exception as e:
+            log('  Avertissement : téléchargement interrompu (' + str(e) + ')')
+            log('  On tente quand même avec ce qui est déjà en base.')
+
+        dossier_export = os.path.abspath(
+            os.path.join('exports-script', code))
+        os.makedirs(dossier_export, exist_ok=True)
+        fenetre = debut + ':' + fin
+        log('[' + code + '] Extraction de la trace brute...')
+        try:
+            lancer_adsbtrack(
+                ['export', '--hex', code, '--window', fenetre,
+                 '--out', dossier_export],
+                args.adsbtrack)
+        except Exception as e:
+            log('  ERREUR export : ' + str(e))
+            continue
+        traces = sorted(glob.glob(os.path.join(dossier_export, 'trace_*.csv')))
+        if not traces:
+            log('  Aucun fichier de trace produit pour ' + code + '.')
+            continue
+        try:
+            points_code = charger_trace(traces[-1])
+        except Exception as e:
+            log('  ERREUR lecture trace : ' + str(e))
+            continue
+        log('  ' + str(len(points_code)) + ' points de trace chargés.')
+
+        for vol in liste:
+            base = datetime.datetime(vol['date'].year, vol['date'].month,
+                                     vol['date'].day,
+                                     tzinfo=datetime.timezone.utc)
+            t0 = base.timestamp() + vol['to_s'] - MARGE_SECONDES
+            if vol['ldg_s'] is not None:
+                t1 = base.timestamp() + vol['ldg_s'] + MARGE_SECONDES
+                if t1 <= t0:
+                    t1 += 86400
+            else:
+                t1 = t0 + 6 * 3600
+            tranche = [p for p in points_code if t0 <= p[0] <= t1]
+            if len(tranche) < 2:
+                log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
+                    + ' ' + vol['dep'] + '->' + vol['arr']
+                    + ' : aucune trace trouvée dans les archives.')
+                continue
+            tranche = echantillonner(tranche, MAX_POINTS)
+            premier = tranche[0]
+            dernier = tranche[-1]
+            vols_records.append({
+                'id': vol['callsign'] + '-' + vol['date'].isoformat() + '-'
+                      + code + '-' + str(int(premier[0])),
+                'callsign': vol['callsign'],
+                'callsignIcao': None,
+                'date': vol['date'].isoformat(),
+                'icao24': code,
+                'registration': vol['reg'],
+                'aircraftType': vol['model'],
+                'airline': vol['airline'],
+                'airlineIata': None,
+                'origin': {'icao': vol['dep'], 'iata': '',
+                           'lat': premier[1], 'lon': premier[2]},
+                'destination': {'icao': vol['arr'], 'iata': '',
+                                'lat': dernier[1], 'lon': dernier[2]},
+                'firstSeen': int(premier[0]),
+                'lastSeen': int(dernier[0]),
+                'path': [[int(p[0]), round(p[1], 5), round(p[2], 5),
+                          round(p[3]), 0, False] for p in tranche],
+                'source': 'adsbtrack',
+                'fetchedAt': datetime.datetime.now(
+                    datetime.timezone.utc).isoformat(),
+            })
+            log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
+                + ' ' + vol['dep'] + '->' + vol['arr']
+                + ' : trace OK (' + str(len(tranche)) + ' points).')
+
+    log('')
+    log('Résultat : ' + str(len(vols_records))
+        + ' vol(s) avec trace sur ' + str(len(vols)) + ' du carnet.')
+    if vols_records:
+        payload = {
+            'app': 'carnet-de-vol',
+            'version': 1,
+            'exportedAt': datetime.datetime.now(
+                datetime.timezone.utc).isoformat(),
+            'flights': vols_records,
+        }
+        with open(args.out, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        log('Fichier prêt : ' + os.path.abspath(args.out))
+        log('Importez-le dans l app avec le bouton « Importer » '
+            '(pensez à faire un Exporter avant, par sécurité).')
+    else:
+        log('Aucune trace retrouvée. Vérifiez la connexion, les dates, '
+            'puis relancez (les archives déjà téléchargées sont conservées).')
+
+
+if __name__ == '__main__':
+    main()
