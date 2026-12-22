@@ -34,7 +34,7 @@ AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '5'
+VERSION = '6'
 
 
 def lire_codes_manuels(chemin):
@@ -261,6 +261,27 @@ def parse_point(valeur):
     return None
 
 
+def charger_trace_json(chemin):
+    """Lit une trace readsb (trace_full_*.json) téléchargée à la main."""
+    with open(chemin, encoding='utf-8') as f:
+        data = json.load(f)
+    entrees = data if isinstance(data, list) else (data.get('trace') or [])
+    points = []
+    for e in entrees:
+        if not isinstance(e, list) or len(e) < 3:
+            continue
+        t, lat, lon = e[0], e[1], e[2]
+        if not all(isinstance(v, (int, float)) for v in (t, lat, lon)):
+            continue
+        alt = e[3] if len(e) > 3 and isinstance(e[3], (int, float)) else 0
+        if t > 1e12:
+            t /= 1000.0
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            points.append((float(t), float(lat), float(lon), float(alt)))
+    points.sort(key=lambda p: p[0])
+    return points
+
+
 def charger_trace(chemin_csv):
     colonnes = {}
     with open(chemin_csv, encoding='utf-8-sig', newline='') as f:
@@ -320,7 +341,8 @@ def main():
     args = parseur.parse_args()
 
     log('importer-carnet version ' + VERSION)
-    if not os.path.isdir(os.path.join(args.adsbtrack, 'adsbtrack')):
+    if (not os.path.isdir(os.path.join(args.adsbtrack, 'adsbtrack'))
+            and not os.path.isdir('traces-manuelles')):
         log('ERREUR : le code d adsbtrack (dossier « adsbtrack ») est '
             'introuvable dans : ' + os.path.abspath(args.adsbtrack))
         log('Lancez le script depuis la racine du projet extrait '
@@ -381,50 +403,67 @@ def main():
             par_code.setdefault(code, []).append(vol)
 
     vols_records = []
+    dossier_traces_manuelles = 'traces-manuelles'
     for code, liste in sorted(par_code.items()):
-        dates = [v['date'] for v in liste]
-        debut = min(dates).isoformat()
-        fin = max(dates).isoformat()
-        log('[' + code + '] Téléchargement des archives ' + debut
-            + ' -> ' + fin + ' (source ' + args.source + ')... '
-            + 'peut prendre plusieurs minutes.')
-        try:
-            lancer_adsbtrack(
-                ['fetch', '--hex', code, '--start', debut,
-                 '--end', fin, '--source', args.source],
-                args.adsbtrack)
-        except Exception as e:
-            log('  Avertissement : téléchargement interrompu (' + str(e) + ')')
-            log('  On tente quand même avec ce qui est déjà en base.')
-
-        dossier_export = os.path.abspath(
-            os.path.join('exports-script', code))
-        os.makedirs(dossier_export, exist_ok=True)
-        fenetre = debut + ':' + fin
-        log('[' + code + '] Extraction de la trace brute...')
-        try:
-            lancer_adsbtrack(
-                ['export', '--hex', code, '--window', fenetre,
-                 '--out', dossier_export],
-                args.adsbtrack)
-        except Exception as e:
-            if 'nothing to export' in str(e):
-                log('  Aucune donnée dans les archives pour ces dates '
-                    '(trou de couverture des réseaux, ou dates hors '
-                    'archives). On réessaiera plus tard.')
+        fichier_manuel = os.path.join(dossier_traces_manuelles,
+                                      'trace_full_' + code + '.json')
+        if os.path.isfile(fichier_manuel):
+            log('[' + code + '] Trace manuelle trouvée dans '
+                + dossier_traces_manuelles + ' : on l utilise directement.')
+            try:
+                points_code = charger_trace_json(fichier_manuel)
+            except Exception as e:
+                log('  ERREUR lecture trace manuelle : ' + str(e))
                 continue
-            log('  ERREUR export : ' + str(e))
-            continue
-        traces = sorted(glob.glob(os.path.join(dossier_export, 'trace_*.csv')))
-        if not traces:
-            log('  Aucun fichier de trace produit pour ' + code + '.')
-            continue
-        try:
-            points_code = charger_trace(traces[-1])
-        except Exception as e:
-            log('  ERREUR lecture trace : ' + str(e))
-            continue
-        log('  ' + str(len(points_code)) + ' points de trace chargés.')
+            log('  ' + str(len(points_code)) + ' points de trace chargés.')
+        else:
+            points_code = None
+        if points_code is None:
+            dates = [v['date'] for v in liste]
+            debut = min(dates).isoformat()
+            fin = max(dates).isoformat()
+            log('[' + code + '] Téléchargement des archives ' + debut
+                + ' -> ' + fin + ' (source ' + args.source + ')... '
+                + 'peut prendre plusieurs minutes.')
+            try:
+                lancer_adsbtrack(
+                    ['fetch', '--hex', code, '--start', debut,
+                     '--end', fin, '--source', args.source],
+                    args.adsbtrack)
+            except Exception as e:
+                log('  Avertissement : téléchargement interrompu ('
+                    + str(e) + ')')
+                log('  On tente quand même avec ce qui est déjà en base.')
+
+            dossier_export = os.path.abspath(
+                os.path.join('exports-script', code))
+            os.makedirs(dossier_export, exist_ok=True)
+            fenetre = debut + ':' + fin
+            log('[' + code + '] Extraction de la trace brute...')
+            try:
+                lancer_adsbtrack(
+                    ['export', '--hex', code, '--window', fenetre,
+                     '--out', dossier_export],
+                    args.adsbtrack)
+            except Exception as e:
+                if 'nothing to export' in str(e):
+                    log('  Aucune donnée dans les archives pour ces dates '
+                        '(trou de couverture des réseaux, ou dates hors '
+                        'archives). On réessaiera plus tard.')
+                    continue
+                log('  ERREUR export : ' + str(e))
+                continue
+            traces = sorted(glob.glob(
+                os.path.join(dossier_export, 'trace_*.csv')))
+            if not traces:
+                log('  Aucun fichier de trace produit pour ' + code + '.')
+                continue
+            try:
+                points_code = charger_trace(traces[-1])
+            except Exception as e:
+                log('  ERREUR lecture trace : ' + str(e))
+                continue
+            log('  ' + str(len(points_code)) + ' points de trace chargés.')
 
         for vol in liste:
             base = datetime.datetime(vol['date'].year, vol['date'].month,
