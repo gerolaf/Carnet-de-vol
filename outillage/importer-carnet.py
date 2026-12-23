@@ -57,7 +57,7 @@ UA = 'carnet-de-vol-import/1.0'
 RAPPORT = []
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '14'
+VERSION = '15'
 
 
 def lire_codes_manuels(chemin):
@@ -513,55 +513,49 @@ def telecharger_trace_adsblol(date_jour, code, dossier_cache):
         return charger_trace_json(chemin), 'cache'
     if os.path.isfile(marqueur):
         return None, 'absent'
-    brut = None
-    if os.path.isfile(tarball):
-        pass
-    else:
+    if not os.path.isfile(tarball):
         if date_jour.year < 2023:
             return None, 'absent'
         base = ('https://github.com/adsblol/globe_history_'
-                + str(date_jour.year) + '/releases/download/v'
-                + nom.replace('-', '.'))
-        for variante in ('-planes-readsb-prod-0',
-                         '-planes-readsb-staging-0'):
-            url = base + variante + '/traces.tar.gz'
+                + str(date_jour.year) + '/releases/download/')
+        telecharge = False
+        for suffixe in ('-planes-readsb-prod-0',
+                        '-planes-readsb-staging-0'):
+            tag = 'v' + nom.replace('-', '.') + suffixe
+            url = base + tag + '/' + tag + '.tar'
             try:
                 log('  ' + nom + ' : archive adsb.lol du jour '
-                    '(gros fichier, patience)...')
-                if requetes_imitees is not None:
-                    r = requetes_imitees.get(
-                        url, impersonate='chrome', timeout=600)
-                    if r.status_code == 404:
-                        continue
-                    if r.status_code != 200:
-                        raise RuntimeError('HTTP ' + str(r.status_code))
-                    brut = r.content
-                else:
-                    req = urllib.request.Request(
-                        url, headers={'User-Agent': UA_NAVIGATEUR})
-                    with urllib.request.urlopen(req, timeout=600) as resp:
-                        brut = resp.read()
+                    '(tres gros fichier, ~1,5 Go, patience)...')
+                os.makedirs(sous, exist_ok=True)
+                req = urllib.request.Request(
+                    url, headers={'User-Agent': UA_NAVIGATEUR})
+                with urllib.request.urlopen(req, timeout=180) as resp, \
+                        open(tarball + '.part', 'wb') as f:
+                    while True:
+                        morceau = resp.read(1 << 20)
+                        if not morceau:
+                            break
+                        f.write(morceau)
+                os.replace(tarball + '.part', tarball)
+                telecharge = True
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     continue
                 raise
             except Exception:
-                if variante.endswith('staging-0'):
+                if suffixe.endswith('staging-0'):
                     raise
                 continue
-        if brut is None:
+        if not telecharge:
             os.makedirs(sous, exist_ok=True)
             open(marqueur, 'wb').close()
             return None, 'absent'
-        os.makedirs(sous, exist_ok=True)
-        with open(tarball, 'wb') as f:
-            f.write(brut)
     import tarfile
     data = None
     suffix = '/trace_full_' + code + '.json'
     try:
-        with tarfile.open(tarball, mode='r:gz') as tf:
+        with tarfile.open(tarball, mode='r:*') as tf:
             for m in tf.getmembers():
                 if m.name.endswith(suffix):
                     f = tf.extractfile(m)
