@@ -56,7 +56,7 @@ CACHE_TRACES = 'cache-traces'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '11'
+VERSION = '12'
 
 
 def lire_codes_manuels(chemin):
@@ -556,6 +556,8 @@ def main():
                          help='dossier racine du projet adsbtrack (défaut : le dossier courant)')
     parseur.add_argument('--source', default='all',
                          help='réseaux ADS-B (all, adsbx, adsbfi, adsblol, ...)')
+    parseur.add_argument('--repli', action='store_true',
+                         help='réessayer les avions sans trace via adsbtrack (lent)')
     args = parseur.parse_args()
 
     log('importer-carnet version ' + VERSION)
@@ -715,6 +717,13 @@ def main():
 
         if points_code:
             fabriquer_records(liste, code, points_code, vols_records)
+            continue
+
+        if IMPERSONATION_DISPONIBLE and not args.repli:
+            log('[' + code + '] Aucune trace trouvée pour le moment '
+                '(les jours sans donnée sont listés ci-dessus).')
+            log('  On réessaiera plus tard ; relancez avec --repli pour '
+                'la vieille méthode adsbtrack (lente).')
             continue
 
         dates = [v['date'] for v in liste]
