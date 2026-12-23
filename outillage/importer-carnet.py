@@ -57,7 +57,7 @@ UA = 'carnet-de-vol-import/1.0'
 RAPPORT = []
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '13'
+VERSION = '14'
 
 
 def lire_codes_manuels(chemin):
@@ -497,6 +497,120 @@ def telecharger_trace_al(date_jour, code, dossier_cache):
     return charger_trace_json(chemin), 'ok'
 
 
+def telecharger_trace_adsblol(date_jour, code, dossier_cache):
+    """2e source : archive journaliere adsb.lol (releases GitHub, 2023+).
+
+    L archive du jour est mise en cache entiere (traces-adsblol.tar.gz)
+    pour reserver aussi les autres avions du meme jour.
+    Retourne (points, etat) avec etat 'cache', 'ok' ou 'absent'.
+    """
+    nom = date_jour.isoformat()
+    sous = os.path.join(dossier_cache, nom)
+    chemin = os.path.join(sous, 'trace_full_' + code + '.json')
+    marqueur = chemin + '.adsblol-absent'
+    tarball = os.path.join(sous, 'traces-adsblol.tar.gz')
+    if os.path.isfile(chemin):
+        return charger_trace_json(chemin), 'cache'
+    if os.path.isfile(marqueur):
+        return None, 'absent'
+    brut = None
+    if os.path.isfile(tarball):
+        pass
+    else:
+        if date_jour.year < 2023:
+            return None, 'absent'
+        base = ('https://github.com/adsblol/globe_history_'
+                + str(date_jour.year) + '/releases/download/v'
+                + nom.replace('-', '.'))
+        for variante in ('-planes-readsb-prod-0',
+                         '-planes-readsb-staging-0'):
+            url = base + variante + '/traces.tar.gz'
+            try:
+                log('  ' + nom + ' : archive adsb.lol du jour '
+                    '(gros fichier, patience)...')
+                if requetes_imitees is not None:
+                    r = requetes_imitees.get(
+                        url, impersonate='chrome', timeout=600)
+                    if r.status_code == 404:
+                        continue
+                    if r.status_code != 200:
+                        raise RuntimeError('HTTP ' + str(r.status_code))
+                    brut = r.content
+                else:
+                    req = urllib.request.Request(
+                        url, headers={'User-Agent': UA_NAVIGATEUR})
+                    with urllib.request.urlopen(req, timeout=600) as resp:
+                        brut = resp.read()
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    continue
+                raise
+            except Exception:
+                if variante.endswith('staging-0'):
+                    raise
+                continue
+        if brut is None:
+            os.makedirs(sous, exist_ok=True)
+            open(marqueur, 'wb').close()
+            return None, 'absent'
+        os.makedirs(sous, exist_ok=True)
+        with open(tarball, 'wb') as f:
+            f.write(brut)
+    import tarfile
+    data = None
+    suffix = '/trace_full_' + code + '.json'
+    try:
+        with tarfile.open(tarball, mode='r:gz') as tf:
+            for m in tf.getmembers():
+                if m.name.endswith(suffix):
+                    f = tf.extractfile(m)
+                    if f:
+                        data = f.read()
+                    break
+    except Exception as e:
+        log('  Archive adsb.lol illisible : ' + str(e))
+        return None, 'absent'
+    if data is None:
+        os.makedirs(sous, exist_ok=True)
+        open(marqueur, 'wb').close()
+        return None, 'absent'
+    with open(chemin, 'wb') as g:
+        g.write(data)
+    return charger_trace_json(chemin), 'ok'
+
+
+def recuperer_jour_opensky(jour, code, args):
+    """Dernier recours : OpenSky (via adsbtrack) pour un seul jour."""
+    if not os.path.isdir(os.path.join(args.adsbtrack, 'adsbtrack')):
+        return None
+    d = jour.isoformat()
+    dossier_export = os.path.abspath(
+        os.path.join('exports-script', code + '-' + d))
+    if not glob.glob(os.path.join(dossier_export, 'trace_*.csv')):
+        try:
+            lancer_adsbtrack(
+                ['fetch', '--hex', code, '--start', d, '--end', d,
+                 '--source', 'opensky'], args.adsbtrack)
+        except Exception as e:
+            log('  ' + d + ' : OpenSky indisponible ('
+                + str(e).strip()[:100] + ')')
+            return None
+        try:
+            lancer_adsbtrack(
+                ['export', '--hex', code, '--window', d + ':' + d,
+                 '--out', dossier_export], args.adsbtrack)
+        except Exception:
+            return None
+    traces = sorted(glob.glob(os.path.join(dossier_export, 'trace_*.csv')))
+    if not traces:
+        return None
+    try:
+        return charger_trace(traces[-1])
+    except Exception:
+        return None
+
+
 def fabriquer_records(liste, code, points_code, vols_records):
     """Découpe les points du code en tranches, un record par vol réussi."""
     for vol in liste:
@@ -698,6 +812,11 @@ def main():
                 try:
                     points, etat = telecharger_trace_al(
                         jour, code, CACHE_TRACES)
+                    if points is None and etat == 'absent':
+                        points, etat = telecharger_trace_adsblol(
+                            jour, code, CACHE_TRACES)
+                    if points is None and etat == 'absent':
+                        points = recuperer_jour_opensky(jour, code, args)
                 except Exception as e:
                     manquants += 1
                     log('  ' + jour.isoformat() + ' : échec ('
