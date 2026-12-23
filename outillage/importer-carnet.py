@@ -56,7 +56,7 @@ CACHE_TRACES = 'cache-traces'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '10'
+VERSION = '11'
 
 
 def lire_codes_manuels(chemin):
@@ -112,7 +112,7 @@ def hex_via_adsbdb_reg(reg):
         try:
             data = lire_json(ADSBDB_REG + candidat)
         except urllib.error.HTTPError as e:
-            if e.code == 404:
+            if e.code in (400, 404):
                 continue
             raise
         mode_s = ''
@@ -130,7 +130,7 @@ def hex_via_adsbdb_reg(reg):
     return None
 
 
-def hex_via_live(url, essais=3, pause=5):
+def hex_via_live(url, essais=2, pause=3):
     for essai in range(essais):
         data = lire_json(url)
         avions = data.get('ac') or []
@@ -186,7 +186,8 @@ def codes_via_base_mondiale(regs):
             for ligne in f:
                 if not reste:
                     break
-                cols = ligne.split(',')
+                cols = (ligne.split(';') if ';' in ligne
+                        else ligne.split(','))
                 limite = min(len(cols), 8)
                 position = -1
                 for i in range(limite):
@@ -616,6 +617,7 @@ def main():
         except Exception as e:
             code = None
             log('  ' + immat + ' : recherche du code impossible (' + str(e) + ')')
+        time.sleep(2.0)
         if code:
             codes[immat] = code
             log('  ' + immat + ' -> ' + code + ' (recherche en ligne)')
