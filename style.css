@@ -137,7 +137,6 @@ main {
 }
 
 #map { height: 72vh; }
-#map3d { height: 72vh; }
 
 #map-tools {
   background: var(--panel);
@@ -164,6 +163,7 @@ main {
 }
 
 #map-tools .heat-toggle { font-size: 0.72rem; gap: 0.2rem; }
+#map-tools .sort-row button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 aside {
   width: 360px;
@@ -177,7 +177,6 @@ aside {
 }
 
 #map { flex: 1; height: 100%; }
-#map3d { flex: 1; height: 100%; }
 
 form {
   display: flex;
@@ -559,7 +558,6 @@ details[open] summary { margin-bottom: 0.5rem; }
   aside { width: 100%; min-width: 0; border-right: none; border-top: 1px solid var(--border); }
   #map-wrap { width: 100%; }
   #map { flex: none; height: 55vh; }
-  #map3d { flex: none; height: 55vh; }
 }
 
 #app-version {

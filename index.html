@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=85">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=85">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=86">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=86">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=85">
+  <link rel="stylesheet" href="style.css?v=86">
 </head>
 <body>
   <header>
@@ -95,6 +95,11 @@
           <select id="filter-type"></select>
         </div>
       </div>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label class="heat-toggle"><input type="checkbox" id="filter-complete"> Traces complètes uniquement</label>
+        </div>
+      </div>
       <button type="button" id="filter-reset">Tout afficher</button>
     </section>
   </section>
@@ -124,7 +129,6 @@
 
     <div id="map-wrap">
       <div id="map"></div>
-      <div id="map3d" class="hidden"></div>
       <div id="map-tools">
         <div class="sort-row">
           <select id="dir-mode" title="Style des traces">
@@ -139,7 +143,7 @@
             <option value="dist">Distance</option>
           </select>
           <label class="heat-toggle"><input type="checkbox" id="heat-toggle">🔥</label>
-          <label class="heat-toggle"><input type="checkbox" id="toggle-3d">3D</label>
+          <button type="button" id="show-all-btn" title="Afficher tous les vols (par défaut : 30 derniers jours)">30 j</button>
           <select id="sort-key" title="Trier par">
             <option value="date">Date</option>
             <option value="nm">Distance</option>
@@ -188,6 +192,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=85"></script>
+  <script src="app.js?v=86"></script>
 </body>
 </html>
