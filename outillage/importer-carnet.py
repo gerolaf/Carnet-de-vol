@@ -54,9 +54,10 @@ UA_NAVIGATEUR = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
                  'Chrome/131.0.0.0 Safari/537.36')
 CACHE_TRACES = 'cache-traces'
 UA = 'carnet-de-vol-import/1.0'
+RAPPORT = []
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '12'
+VERSION = '13'
 
 
 def lire_codes_manuels(chemin):
@@ -514,6 +515,9 @@ def fabriquer_records(liste, code, points_code, vols_records):
             log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
                 + ' ' + vol['dep'] + '->' + vol['arr']
                 + ' : aucune trace trouvée dans les archives.')
+            RAPPORT.append(vol['callsign'] + ' ' + vol['date'].isoformat()
+                           + ' ' + vol['dep'] + '->' + vol['arr']
+                           + ' (' + vol['reg'] + ', ' + code + ')')
             continue
         tranche = echantillonner(tranche, MAX_POINTS)
         premier = tranche[0]
@@ -698,12 +702,16 @@ def main():
                     manquants += 1
                     log('  ' + jour.isoformat() + ' : échec ('
                         + str(e).strip()[:150] + ')')
+                    RAPPORT.append('[' + code + '] jour sans trace : '
+                                   + jour.isoformat() + ' (échec)')
                     time.sleep(1.0)
                     continue
                 if points:
                     points_code.extend(points)
                 else:
                     manquants += 1
+                    RAPPORT.append('[' + code + '] jour sans trace : '
+                                   + jour.isoformat())
                 if etat != 'cache':
                     time.sleep(0.4)
                 if i % 25 == 0:
@@ -776,6 +784,16 @@ def main():
     log('')
     log('Résultat : ' + str(len(vols_records))
         + ' vol(s) avec trace sur ' + str(len(vols)) + ' du carnet.')
+    if RAPPORT or immats_echec:
+        chemin_rapport = 'rapport-import.txt'
+        with open(chemin_rapport, 'w', encoding='utf-8') as f:
+            f.write('Avions sans code hex :\n')
+            for r in immats_echec:
+                f.write('  ' + r + '\n')
+            f.write('\nVols et jours sans trace :\n')
+            for ligne in RAPPORT:
+                f.write('  ' + ligne + '\n')
+        log('Rapport des manques : ' + os.path.abspath(chemin_rapport))
     if vols_records:
         payload = {
             'app': 'carnet-de-vol',
