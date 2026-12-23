@@ -116,6 +116,7 @@ let visibleIds = new Set();
 let deletedIds = new Map();
 let map = null;
 let traceLayer = null;
+let heatLayer = null;
 let airportZoomSave = null;
 let legendEl = null;
 let map3d = null;
@@ -1456,6 +1457,12 @@ function rampCssGradient(stops) {
 
 function updateLegend() {
   if (!legendEl) return;
+  if (els.heatToggle && els.heatToggle.checked) {
+    legendEl.title = 'Carte de chaleur : jaune pâle = volé rarement, rouge = très fréquenté. Les zones de passage fréquent s\'illuminent.';
+    legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(255,214,110),rgb(255,150,40),rgb(238,80,30),rgb(168,10,20))"></span>'
+      + '<em>fréquence : rare → très fréquenté</em>';
+    return;
+  }
   const metricOn = shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist';
   const label = shadeMode === 'speed' ? 'vitesse sol' : (shadeMode === 'dist' ? 'distance' : 'durée');
   const fmt = (v) => shadeMode === 'duration' ? formatDuration(v) : Math.round(v) + (shadeMode === 'speed' ? ' kt' : ' NM');
@@ -1489,6 +1496,7 @@ function updateLegend() {
 }
 
 const HEAT_CELL = 0.02;
+const HEAT_SEGS_PAR_VOL = 140;
 
 function heatCellsOfSeg(seg) {
   const cells = new Set();
@@ -1502,10 +1510,10 @@ function heatCellsOfSeg(seg) {
 
 function filamentColorRgb(t) {
   const stops = [
-    [0, [255, 69, 0]],
-    [0.45, [255, 200, 0]],
-    [0.75, [255, 246, 130]],
-    [1, [255, 255, 255]],
+    [0, [255, 214, 110]],
+    [0.35, [255, 150, 40]],
+    [0.65, [238, 80, 30]],
+    [1, [168, 10, 20]],
   ];
   if (t <= 0) return stops[0][1].slice();
   for (let i = 1; i < stops.length; i++) {
@@ -1525,7 +1533,7 @@ function heatSegmentsAll(list) {
   const cellFlights = new Map();
   const perFlight = list.map((f) => {
     const pts = pathPoints(f);
-    const step = Math.max(1, Math.ceil(pts.length / 400));
+    const step = Math.max(1, Math.ceil(pts.length / HEAT_SEGS_PAR_VOL));
     const segs = [];
     for (let i = step; i < pts.length; i += step) {
       segs.push([[pts[i - step][0], pts[i - step][1]], [pts[i][0], pts[i][1]]]);
@@ -1550,6 +1558,61 @@ function heatSegmentsAll(list) {
     return { a: seg[0], b: seg[1], count: seen.size + 1 };
   }));
 }
+
+const HeatCanvas = L.Layer.extend({
+  initialize: function (segs) { this._segs = segs; },
+  onAdd: function (map) {
+    this._map = map;
+    const canvas = L.DomUtil.create('canvas', 'leaflet-zoom-hide');
+    this._canvas = canvas;
+    const pane = map.getPanes().overlayPane;
+    pane.insertBefore(canvas, pane.firstChild);
+    map.on('moveend zoomend resize viewreset', this._reset, this);
+    this._reset();
+  },
+  onRemove: function (map) {
+    map.off('moveend zoomend resize viewreset', this._reset, this);
+    if (this._canvas && this._canvas.parentNode) {
+      this._canvas.parentNode.removeChild(this._canvas);
+    }
+    this._canvas = null;
+  },
+  _reset: function () {
+    if (!this._map || !this._canvas) return;
+    const map = this._map;
+    const size = map.getSize();
+    this._canvas.width = size.x;
+    this._canvas.height = size.y;
+    L.DomUtil.setPosition(this._canvas, map.containerPointToLayerPoint([0, 0]));
+    this._draw();
+  },
+  _draw: function () {
+    const map = this._map;
+    if (!map) return;
+    const ctx = this._canvas.getContext('2d');
+    ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+    if (!this._segs.length) return;
+    let maxCount = 1;
+    for (const seg of this._segs) {
+      if (seg.count > maxCount) maxCount = seg.count;
+    }
+    const logMax = Math.log(maxCount);
+    ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = 'lighter';
+    for (const seg of this._segs) {
+      const p1 = map.latLngToContainerPoint(seg.a);
+      const p2 = map.latLngToContainerPoint(seg.b);
+      const t = maxCount > 1 ? Math.max(0, Math.log(seg.count) / logMax) : 0;
+      const c = filamentColorRgb(t);
+      ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.20)';
+      ctx.lineWidth = 2.5 + 3.5 * t;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+  },
+});
 
 function altitudeSegments(f, cap) {
   const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]) && Number.isFinite(p[3]));
@@ -1952,7 +2015,7 @@ function drawMap() {
 
   const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
-  if (legendEl) legendEl.style.display = heatOn ? 'none' : '';
+  updateLegend();
   const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
   const bounds = [];
   const airports = new Map();
@@ -2008,37 +2071,24 @@ function drawMap() {
     }
   });
 
-  if (heatOn) {
-    const renderer = L.canvas({ padding: 0.3 });
-    const allSegs = heatSegmentsAll(shown);
-    let maxCount = 1;
-    for (const segs of allSegs) {
-      for (const seg of segs) {
-        if (seg.count > maxCount) maxCount = seg.count;
-      }
-    }
-    allSegs.forEach((segs, idx) => {
-      const f = shown[idx];
-      for (const seg of segs) {
-        const t = maxCount > 1 ? (seg.count - 1) / (maxCount - 1) : 0;
-        L.polyline([seg.a, seg.b], {
-          color: 'rgb(' + filamentColorRgb(t).join(',') + ')',
-          weight: 2,
-          opacity: 1,
-          renderer,
-        })
-          .addTo(traceLayer);
-      }
-    });
+  if (heatLayer) {
+    map.removeLayer(heatLayer);
+    heatLayer = null;
   }
-
+  if (heatOn) {
+    const segsPlats = [];
+    for (const segs of heatSegmentsAll(shown)) {
+      for (const seg of segs) segsPlats.push(seg);
+    }
+    heatLayer = new HeatCanvas(segsPlats).addTo(map);
+  }
   shown.forEach((f) => {
     const pts = pathPoints(f);
     if (pts.length) {
       [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([p, pt]) => {
         const place = snapPlace(p);
         if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) &&
-            haversineKm(place.lat, place.lon, pt[0], pt[1]) > 2) {
+            haversineKm(place.lat, place.lon, pt[0], pt[1]) > AIRPORT_CONFIRM_KM) {
           L.polyline([[place.lat, place.lon], pt], {
             color: '#8a8a8a',
             weight: 1.5,
@@ -2417,7 +2467,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '82';
+const APP_VERSION = '83';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
