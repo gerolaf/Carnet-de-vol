@@ -22,6 +22,7 @@ import argparse
 import csv
 import datetime
 import glob
+import gzip
 import io
 import json
 import os
@@ -40,16 +41,22 @@ except ImportError:
     requetes_imitees = None
     IMPERSONATION_DISPONIBLE = False
 
-ADSBDB_REG = 'https://api.adsbdb.com/v0/registration/'
+ADSBDB_REG = 'https://api.adsbdb.com/v0/mode-s/'
 ADSBDB_MODES = 'https://api.adsbdb.com/v0/mode-s/'
 ADSBLOL_REG = 'https://api.adsb.lol/v2/reg/'
 AIRPLANESLIVE_REG = 'https://api.airplanes.live/v2/reg/'
 AL_BASE = 'https://globe.airplanes.live/globe_history'
+BASE_MONDIALE_URL = ('https://raw.githubusercontent.com/wiedehopf/tar1090-db/'
+                     'csv/aircraft.csv.gz')
+FICHIER_BASE = 'base-avions.csv.gz'
+UA_NAVIGATEUR = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                 'AppleWebKit/537.36 (KHTML, like Gecko) '
+                 'Chrome/131.0.0.0 Safari/537.36')
 CACHE_TRACES = 'cache-traces'
 UA = 'carnet-de-vol-import/1.0'
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '9'
+VERSION = '10'
 
 
 def lire_codes_manuels(chemin):
@@ -94,7 +101,7 @@ def extraire_hex(obj):
 
 
 def lire_json(url, timeout=30):
-    req = urllib.request.Request(url, headers={'User-Agent': UA})
+    req = urllib.request.Request(url, headers={'User-Agent': UA_NAVIGATEUR})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
@@ -108,8 +115,16 @@ def hex_via_adsbdb_reg(reg):
             if e.code == 404:
                 continue
             raise
-        resp = data.get('response') or {}
-        mode_s = (resp.get('mode_s') or '').strip().lower()
+        mode_s = ''
+        if isinstance(data, dict):
+            resp = data.get('response')
+            if isinstance(resp, dict):
+                mode_s = (resp.get('mode_s') or '').strip().lower()
+            if len(mode_s) != 6:
+                mode_s = ((data.get('mode_s') or '')
+                          .strip().lower())
+        if len(mode_s) != 6:
+            mode_s = extraire_hex(data) or ''
         if len(mode_s) == 6:
             return mode_s
     return None
@@ -134,6 +149,67 @@ def hex_via_adsbdb_modes(indicatif):
     except urllib.error.HTTPError:
         return None
     return extraire_hex(data)
+
+
+def codes_via_base_mondiale(regs):
+    """Resout immatriculation -> hex via la base mondiale (un seul fichier).
+
+    Meme methode que l app : on cherche l immatriculation parmi les
+    premieres colonnes, puis un code hexa 6 caracteres a cote.
+    """
+    variantes = {}
+    for r in regs:
+        r = r.strip().upper()
+        variantes[r] = r
+        variantes[''.join(c for c in r if c.isalnum())] = r
+    reste = set(variantes)
+    codes = {}
+    if not reste:
+        return codes
+    if not os.path.isfile(FICHIER_BASE):
+        log('Telechargement de la base mondiale des avions '
+            '(une seule fois, environ 8 Mo)...')
+        try:
+            req = urllib.request.Request(
+                BASE_MONDIALE_URL, headers={'User-Agent': UA})
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                brut = resp.read()
+            with open(FICHIER_BASE, 'wb') as f:
+                f.write(brut)
+            log('  Base enregistree : ' + os.path.abspath(FICHIER_BASE))
+        except Exception as e:
+            log('  Base mondiale indisponible (' + str(e) + ').')
+            return codes
+    try:
+        with gzip.open(FICHIER_BASE, 'rt', encoding='utf-8',
+                       errors='replace') as f:
+            for ligne in f:
+                if not reste:
+                    break
+                cols = ligne.split(',')
+                limite = min(len(cols), 8)
+                position = -1
+                for i in range(limite):
+                    v = cols[i].strip().upper()
+                    if v in reste:
+                        position = i
+                        break
+                if position < 0:
+                    continue
+                for j in range(limite):
+                    if j == position:
+                        continue
+                    h = cols[j].strip().lower()
+                    if re.fullmatch(r'[0-9a-f]{6}', h):
+                        codes[variantes[cols[position].strip().upper()]] = h
+                        reste.discard(cols[position].strip().upper())
+                        reste.discard(''.join(
+                            c for c in cols[position].strip().upper()
+                            if c.isalnum()))
+                        break
+    except Exception as e:
+        log('  ERREUR lecture de la base mondiale : ' + str(e))
+    return codes
 
 
 def hex_from_reg(reg, indicatifs=()):
@@ -516,13 +592,24 @@ def main():
     if codes_manuels:
         log('Codes connus par le fichier codes-avion.txt : '
             + ', '.join(sorted(codes_manuels)) + '.')
-    codes = {}
+    codes = dict(codes_manuels)
+    immats_restants = [i for i in immats if i not in codes]
+    if immats_restants:
+        log(str(len(immats_restants))
+            + ' immatriculation(s) à retrouver dans la base mondiale...')
+        via_base = codes_via_base_mondiale(immats_restants)
+        for immat in immats_restants:
+            if immat in via_base:
+                codes[immat] = via_base[immat]
+                log('  ' + immat + ' -> ' + via_base[immat]
+                    + ' (base mondiale)')
+        immats_restants = [i for i in immats_restants if i not in codes]
+        if immats_restants:
+            log(str(len(immats_restants))
+                + ' restant(s) : recherche en ligne, avion par avion...')
     immats_echec = []
     for immat in immats:
-        if immat in codes_manuels:
-            codes[immat] = codes_manuels[immat]
-            log('  ' + immat + ' -> ' + codes_manuels[immat]
-                + ' (fichier codes-avion.txt)')
+        if immat in codes:
             continue
         try:
             code = hex_from_reg(immat, sorted(par_indicatifs.get(immat, [])))
@@ -531,16 +618,29 @@ def main():
             log('  ' + immat + ' : recherche du code impossible (' + str(e) + ')')
         if code:
             codes[immat] = code
-            log('  ' + immat + ' -> ' + code)
+            log('  ' + immat + ' -> ' + code + ' (recherche en ligne)')
         else:
             immats_echec.append(immat)
             log('  ' + immat + ' : code introuvable pour le moment.')
+    nouveaux_codes = {r: c for r, c in codes.items()
+                      if r not in codes_manuels}
+    if nouveaux_codes:
+        chemin_codes = os.path.join(
+            os.path.dirname(os.path.abspath(args.csv)), 'codes-avion.txt')
+        try:
+            with open(chemin_codes, 'a', encoding='utf-8') as f:
+                for r in sorted(nouveaux_codes):
+                    f.write(r + '=' + nouveaux_codes[r] + '\n')
+            log(str(len(nouveaux_codes))
+                + ' code(s) ajouté(s) au fichier codes-avion.txt '
+                '(les prochaines relances seront plus rapides).')
+        except Exception as e:
+            log('  Impossible de mettre à jour codes-avion.txt : ' + str(e))
     if immats_echec:
         log('')
         log('Avions non trouvés : ' + ', '.join(immats_echec))
-        log('Les bases « en direct » ne voient que les avions en vol.')
-        log('Relancez ce script plus tard (pendant que ces avions volent) :')
-        log('le reste est conservé, seuls les codes manquants seront recherchés.')
+        log('Relancez ce script plus tard : le reste est conservé, '
+            'seuls les codes manquants seront recherchés.')
 
     par_code = {}
     for vol in vols:
