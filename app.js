@@ -405,6 +405,86 @@ function snapPlace(place) {
   return place;
 }
 
+function normAircraftType(raw) {
+  if (!raw) return raw;
+  const orig = String(raw).trim();
+  if (!orig) return orig;
+  let s = orig.toUpperCase().replace(/[\s._\-]/g, '');
+  if (/^[A-Z0-9]{2,4}$/.test(s) && /\d/.test(s) && /[A-Z]/.test(s)) return s;
+  s = s.replace(/^(BOEING|AIRBUS|EMBRAER|BOMBARDIER|CANADAIR|DEHAVILLAND|GULFSTREAM|DASSAULT|CESSNA)/, '');
+  const rules = [
+    [/^B?737MAX10/, 'B3XM'],
+    [/^B?737MAX9/, 'B39M'],
+    [/^B?737MAX8/, 'B38M'],
+    [/^B?7376/, 'B736'],
+    [/^B?7377/, 'B737'],
+    [/^B?7378/, 'B738'],
+    [/^B?7379/, 'B739'],
+    [/^B?737$/, 'B737'],
+    [/^B?78710/, 'B78X'],
+    [/^B?7879/, 'B789'],
+    [/^B?7878/, 'B788'],
+    [/^B?777300/, 'B77W'],
+    [/^B?777200LR/, 'B77L'],
+    [/^B?777200/, 'B772'],
+    [/^B?7674/, 'B764'],
+    [/^B?7673/, 'B763'],
+    [/^B?7672/, 'B762'],
+    [/^B?7573/, 'B753'],
+    [/^B?7572/, 'B752'],
+    [/^B?7478/, 'B748'],
+    [/^B?7474/, 'B744'],
+    [/^A320NEO/, 'A20N'],
+    [/^A320/, 'A320'],
+    [/^A321NEO/, 'A21N'],
+    [/^A321/, 'A321'],
+    [/^A319NEO/, 'A19N'],
+    [/^A319/, 'A319'],
+    [/^A318/, 'A318'],
+    [/^A330900/, 'A339'],
+    [/^A330800/, 'A338'],
+    [/^A330300/, 'A333'],
+    [/^A330200/, 'A332'],
+    [/^A330/, 'A332'],
+    [/^A340600/, 'A346'],
+    [/^A340500/, 'A345'],
+    [/^A340300/, 'A343'],
+    [/^A340200/, 'A342'],
+    [/^A340/, 'A343'],
+    [/^A3501000/, 'A35K'],
+    [/^A350900/, 'A359'],
+    [/^A350/, 'A359'],
+    [/^A380/, 'A388'],
+    [/^A220300/, 'BCS3'],
+    [/^A220100/, 'BCS1'],
+    [/^A220/, 'BCS3'],
+    [/^E195E2/, 'E295'],
+    [/^E190E2/, 'E290'],
+    [/^E175E2/, 'E275'],
+    [/^E195/, 'E195'],
+    [/^E190/, 'E190'],
+    [/^E175/, 'E175'],
+    [/^E170/, 'E170'],
+    [/^E145/, 'E145'],
+    [/^ATR72600/, 'AT76'],
+    [/^ATR72500/, 'AT75'],
+    [/^ATR72/, 'AT7'],
+    [/^ATR42600/, 'AT6'],
+    [/^ATR42500/, 'AT5'],
+    [/^ATR42/, 'AT4'],
+    [/^DHC8400|^DASH8400|^Q400/, 'DH4D'],
+    [/^CRJ1000/, 'CRJX'],
+    [/^CRJ900/, 'CRJ9'],
+    [/^CRJ700/, 'CR7'],
+    [/^CRJ200/, 'CRJ2'],
+    [/^CRJ100/, 'CRJ1'],
+  ];
+  for (const [re, code] of rules) {
+    if (re.test(s)) return code;
+  }
+  return orig;
+}
+
 function airportLabel(place) {
   if (!place) return '?';
   const iata = place.iata || '';
@@ -1837,7 +1917,7 @@ function renderList() {
       : flightColor(f, scale);
     const acEl = document.createElement('span');
     acEl.className = 'ac';
-    acEl.textContent = [f.registration, f.aircraftType].filter(Boolean).join(' · ');
+    acEl.textContent = [f.registration, normAircraftType(f.aircraftType)].filter(Boolean).join(' · ');
     metaRow.appendChild(dot);
     metaRow.appendChild(acEl);
 
@@ -1955,7 +2035,7 @@ function populateFilterSelects() {
     { el: els.filterTo, get: (f) => (f.destination ? airportLabel(f.destination) : '') },
     { el: els.filterReg, get: (f) => f.registration },
     { el: els.filterAirline, get: (f) => f.airline },
-    { el: els.filterType, get: (f) => f.aircraftType },
+    { el: els.filterType, get: (f) => normAircraftType(f.aircraftType) },
   ];
   for (const def of defs) {
     const current = def.el.value;
@@ -1999,7 +2079,7 @@ function flightMatchesFilters(f) {
   if (reg && normalizeReg(f.registration) !== reg) return false;
   if (airline && f.airline !== airline) return false;
   const type = els.filterType.value.trim().toUpperCase();
-  if (type && (f.aircraftType || '').toUpperCase() !== type) return false;
+  if (type && (normAircraftType(f.aircraftType) || '').toUpperCase() !== type) return false;
   return true;
 }
 
@@ -2105,10 +2185,11 @@ function drawMap() {
     const cnt = airportCounts.get(code) || 1;
     const t = Math.min(1, Math.sqrt(cnt / 25));
     L.circleMarker([place.lat, place.lon], {
-      radius: 3 + 6 * t,
+      radius: 2.5 + 3.5 * t,
       color: shadeMode === 'alt' ? '#1f2933' : '#c2410c',
-      weight: 1 + 2 * t,
-      fillOpacity: 0.25 + 0.65 * t,
+      weight: 1 + 1.5 * t,
+      opacity: 0.45 + 0.55 * t,
+      fillOpacity: 0.2 + 0.55 * t,
     }).on('click', () => {
       const c = map.getCenter();
       const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
@@ -2267,7 +2348,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '86';
+const APP_VERSION = '87';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
