@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=89">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=89">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=90">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=90">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=89">
+  <link rel="stylesheet" href="style.css?v=90">
 </head>
 <body>
   <header>
@@ -151,6 +151,7 @@
           </select>
           <label class="heat-toggle"><input type="checkbox" id="heat-toggle">🔥</label>
           <button type="button" id="show-all-btn" title="Afficher tous les vols (par défaut : 30 derniers jours)">30 j</button>
+          <button type="button" id="complete-btn" title="Afficher uniquement les traces complètes">Complètes</button>
           <select id="sort-key" title="Trier par">
             <option value="date">Date</option>
             <option value="nm">Distance</option>
@@ -199,6 +200,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=89"></script>
+  <script src="app.js?v=90"></script>
 </body>
 </html>

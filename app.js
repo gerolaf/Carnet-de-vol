@@ -150,6 +150,7 @@ const els = {
   filterType: document.getElementById('filter-type'),
   rwyDep: document.getElementById('rwy-dep'),
   rwyArr: document.getElementById('rwy-arr'),
+  completeBtn: document.getElementById('complete-btn'),
   filterComplete: document.getElementById('filter-complete'),
   showAllBtn: document.getElementById('show-all-btn'),
   sortKey: document.getElementById('sort-key'),
@@ -1505,7 +1506,7 @@ function updateLegend() {
       + '<em>altitude : basse → haute</em>';
   } else if (shadeMode === 'progress') {
     legendEl.title = 'Bleu = au départ du vol, orange = à l\'arrivée. La couleur suit la progression du vol.';
-    legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(37,99,235),rgb(249,115,22))"></span>'
+    legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(0,102,255),rgb(255,122,0))"></span>'
       + '<em>départ → arrivée</em>';
   } else if (metricOn) {
     const scale = metricScale(shadeMode);
@@ -1637,8 +1638,8 @@ const HeatCanvas = L.Layer.extend({
   },
 });
 
-const PROGRESS_FROM = [37, 99, 235];
-const PROGRESS_TO = [249, 115, 22];
+const PROGRESS_FROM = [0, 102, 255];
+const PROGRESS_TO = [255, 122, 0];
 
 function progressColorRgb(t) {
   const x = Math.max(0, Math.min(1, t));
@@ -1712,6 +1713,15 @@ function updateShowAllButton() {
   els.showAllBtn.title = showAllFlights
     ? 'Afficher uniquement les 30 derniers jours'
     : 'Afficher tous les vols (par défaut : 30 derniers jours)';
+}
+
+function updateCompleteButton() {
+  if (!els.completeBtn) return;
+  const on = !!(els.filterComplete && els.filterComplete.checked);
+  els.completeBtn.classList.toggle('active', on);
+  els.completeBtn.title = on
+    ? 'Toutes les traces sont affichées (clic pour ne garder que les complètes)'
+    : 'Afficher uniquement les traces complètes';
 }
 
 function loadShowAllPref() {
@@ -2128,7 +2138,7 @@ function drawMap() {
         const segs = progressSegments(f);
         if (segs.length) {
           for (const seg of segs) {
-            L.polyline([seg.a, seg.b], { color: seg.color, weight: 2, opacity: 0.9 })
+            L.polyline([seg.a, seg.b], { color: seg.color, weight: 2.5, opacity: 1 })
                   .addTo(traceLayer);
           }
         } else {
@@ -2340,7 +2350,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '89';
+const APP_VERSION = '90';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2352,6 +2362,7 @@ function init() {
   showVersion();
   loadSortPrefs();
   loadShowAllPref();
+  updateCompleteButton();
   loadColorMode();
   initMap();
   els.form.addEventListener('submit', handleSearch);
@@ -2375,10 +2386,18 @@ function init() {
   els.btnSync.addEventListener('click', () => syncFlights(false));
   for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType, els.filterComplete]) {
     input.addEventListener('change', () => {
+      updateCompleteButton();
       renderList();
       drawMap();
     });
   }
+  els.completeBtn.addEventListener('click', () => {
+    if (!els.filterComplete) return;
+    els.filterComplete.checked = !els.filterComplete.checked;
+    updateCompleteButton();
+    renderList();
+    drawMap();
+  });
   els.sortKey.addEventListener('change', () => {
     sortKey = els.sortKey.value;
     localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey, dir: sortDir }));
@@ -2422,6 +2441,7 @@ function init() {
     els.filterAirline.value = '';
     els.filterType.value = '';
     els.filterComplete.checked = false;
+    updateCompleteButton();
     renderList();
     drawMap();
   });
