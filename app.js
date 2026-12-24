@@ -135,6 +135,7 @@ const els = {
   empty: document.getElementById('empty-message'),
   count: document.getElementById('flight-count'),
   heatToggle: document.getElementById('heat-toggle'),
+  directToggle: document.getElementById('direct-toggle'),
   map: document.getElementById('map'),
   chooserOverlay: document.getElementById('chooser-overlay'),
   chooserTitle: document.getElementById('chooser-title'),
@@ -1489,6 +1490,12 @@ function rampCssGradient(stops) {
 
 function updateLegend() {
   if (!legendEl) return;
+  if (els.directToggle && els.directToggle.checked) {
+    legendEl.title = 'Traces directes : une ligne par route. Plus la ligne est épaisse et opaque, plus la route a été parcourue.';
+    legendEl.innerHTML = '<span class="legend-row"><span class="legend-bar" style="background:rgb(0,102,255);height:2px"></span><em>parcourue 1 fois</em></span>'
+      + '<span class="legend-row"><span class="legend-bar" style="background:rgb(0,102,255);height:7px"></span><em>25 fois et plus</em></span>';
+    return;
+  }
   if (els.heatToggle && els.heatToggle.checked) {
     legendEl.title = 'Carte de chaleur : jaune pâle = volé rarement, rouge = très fréquenté. Les zones de passage fréquent s\'illuminent.';
     legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(255,214,110),rgb(255,150,40),rgb(238,80,30),rgb(168,10,20))"></span>'
@@ -2110,6 +2117,7 @@ function initMap() {
   new LegendControl().addTo(map);
   updateLegend();
   els.heatToggle.addEventListener('change', drawMap);
+  els.directToggle.addEventListener('change', drawMap);
   const invalidate = () => { if (map) map.invalidateSize(); };
   window.addEventListener('resize', invalidate);
   window.addEventListener('orientationchange', () => setTimeout(invalidate, 300));
@@ -2120,6 +2128,7 @@ function drawMap() {
 
   const shown = visibleFlights();
   const heatOn = els.heatToggle.checked;
+  const directOn = !!(els.directToggle && els.directToggle.checked);
   updateLegend();
   const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
   const bounds = [];
@@ -2148,7 +2157,7 @@ function drawMap() {
         if (!airports.has(code)) airports.set(code, place);
       }
     });
-    if (!heatOn) {
+    if (!heatOn && !directOn) {
       const instantSpeed = shadeMode === 'speed' && scale;
       if (shadeMode === 'alt' || instantSpeed) {
         const segs = shadeMode === 'alt' ? altitudeSegments(f) : speedSegments(f, scale);
@@ -2190,6 +2199,27 @@ function drawMap() {
     }
     heatLayer = new HeatCanvas(segsPlats).addTo(map);
   }
+  if (directOn) {
+    const routes = new Map();
+    shown.forEach((f) => {
+      const o = snapPlace(f.origin);
+      const d = snapPlace(f.destination);
+      if (!o || !d || !Number.isFinite(o.lat) || !Number.isFinite(o.lon)
+        || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
+      const key = placeKey(o) + '>' + placeKey(d);
+      const r = routes.get(key);
+      if (r) r.n += 1;
+      else routes.set(key, { o, d, n: 1 });
+    });
+    for (const r of routes.values()) {
+      const t = Math.min(1, Math.sqrt(r.n / 25));
+      L.polyline([[r.o.lat, r.o.lon], [r.d.lat, r.d.lon]], {
+        color: '#0066ff',
+        weight: 1.5 + 4.5 * t,
+        opacity: 0.5 + 0.4 * t,
+      }).addTo(traceLayer);
+    }
+  }
   for (const [code, place] of airports) {
     const cnt = airportCounts.get(code) || 1;
     const t = Math.min(1, Math.sqrt(cnt / 25));
@@ -2213,7 +2243,7 @@ function drawMap() {
       }
     }).addTo(traceLayer);
   }
-  shown.forEach((f) => {
+  if (!directOn) shown.forEach((f) => {
     const pts = pathPoints(f);
     if (pts.length) {
       [[f.origin, pts[0]], [f.destination, pts[pts.length - 1]]].forEach(([p, pt]) => {
@@ -2377,7 +2407,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '91';
+const APP_VERSION = '92';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
