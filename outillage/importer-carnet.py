@@ -57,7 +57,7 @@ UA = 'carnet-de-vol-import/1.0'
 RAPPORT = []
 MAX_POINTS = 400
 MARGE_SECONDES = 300
-VERSION = '15'
+VERSION = '16'
 
 
 def lire_codes_manuels(chemin):
@@ -310,6 +310,10 @@ def lire_csv(chemin):
             'reg': reg,
             'model': modele,
             'airline': (brut.get('OPERATOR') or '').strip() or None,
+            'rwyDep': (brut.get('RWY_DEP') or brut.get('RWY_OUT')
+                       or brut.get('DEP_RWY') or '').strip() or None,
+            'rwyArr': (brut.get('RWY_ARR') or brut.get('RWY_IN')
+                       or brut.get('ARR_RWY') or '').strip() or None,
         })
     return vols
 
@@ -620,9 +624,36 @@ def fabriquer_records(liste, code, points_code, vols_records):
             t1 = t0 + 6 * 3600
         tranche = [p for p in points_code if t0 <= p[0] <= t1]
         if len(tranche) < 2:
+            t0f = int(base.timestamp() + vol['to_s'])
+            t1f = int(base.timestamp() + (vol['ldg_s'] if vol['ldg_s'] is not None
+                                          else vol['to_s'] + 6 * 3600))
+            vols_records.append({
+                'id': vol['callsign'] + '-' + vol['date'].isoformat() + '-'
+                      + code + '-carnet',
+                'callsign': vol['callsign'],
+                'callsignIcao': None,
+                'date': vol['date'].isoformat(),
+                'icao24': code,
+                'registration': vol['reg'],
+                'aircraftType': vol['model'],
+                'airline': vol['airline'],
+                'airlineIata': None,
+                'origin': {'icao': vol['dep'], 'iata': '',
+                           'lat': None, 'lon': None},
+                'destination': {'icao': vol['arr'], 'iata': '',
+                                'lat': None, 'lon': None},
+                'firstSeen': t0f,
+                'lastSeen': t1f,
+                'path': [],
+                'rwyDep': vol.get('rwyDep'),
+                'rwyArr': vol.get('rwyArr'),
+                'source': 'carnet',
+                'fetchedAt': datetime.datetime.now(
+                    datetime.timezone.utc).isoformat(),
+            })
             log('  ' + vol['callsign'] + ' ' + vol['date'].isoformat()
                 + ' ' + vol['dep'] + '->' + vol['arr']
-                + ' : aucune trace trouvée dans les archives.')
+                + ' : aucune trace, vol ajouté depuis le carnet (sans trace).')
             RAPPORT.append(vol['callsign'] + ' ' + vol['date'].isoformat()
                            + ' ' + vol['dep'] + '->' + vol['arr']
                            + ' (' + vol['reg'] + ', ' + code + ')')
@@ -649,6 +680,8 @@ def fabriquer_records(liste, code, points_code, vols_records):
             'lastSeen': int(dernier[0]),
             'path': [[int(p[0]), round(p[1], 5), round(p[2], 5),
                       round(p[3]), 0, False] for p in tranche],
+            'rwyDep': vol.get('rwyDep'),
+            'rwyArr': vol.get('rwyArr'),
             'source': 'airplanes.live',
             'fetchedAt': datetime.datetime.now(
                 datetime.timezone.utc).isoformat(),

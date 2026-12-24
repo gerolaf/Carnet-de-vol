@@ -1,4 +1,4 @@
-const CACHE = 'carnet-de-vol-v87';
+const CACHE = 'carnet-de-vol-v88';
 const SHELL = [
   './',
   './index.html',

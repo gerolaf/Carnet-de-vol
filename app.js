@@ -148,6 +148,8 @@ const els = {
   filterReg: document.getElementById('filter-reg'),
   filterAirline: document.getElementById('filter-airline'),
   filterType: document.getElementById('filter-type'),
+  rwyDep: document.getElementById('rwy-dep'),
+  rwyArr: document.getElementById('rwy-arr'),
   filterComplete: document.getElementById('filter-complete'),
   showAllBtn: document.getElementById('show-all-btn'),
   sortKey: document.getElementById('sort-key'),
@@ -966,6 +968,8 @@ async function saveLegAsFlight(leg, meta) {
     firstSeen: Math.round(leg.start),
     lastSeen: Math.round(leg.end),
     path: leg.points.map((p) => [Math.round(p.t), p.lat, p.lon, p.alt, 0, false]),
+    rwyDep: meta.rwyDep || null,
+    rwyArr: meta.rwyArr || null,
     source: 'adsb.lol',
     fetchedAt: new Date().toISOString(),
   };
@@ -1159,6 +1163,8 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
       originLon: route && route.origin ? route.origin.longitude : null,
       destLat: route && route.destination ? route.destination.latitude : null,
       destLon: route && route.destination ? route.destination.longitude : null,
+      rwyDep: (els.rwyDep && els.rwyDep.value.trim().toUpperCase()) || null,
+      rwyArr: (els.rwyArr && els.rwyArr.value.trim().toUpperCase()) || null,
     };
     const fromInput = els.searchFrom.value.trim().toUpperCase();
     const toInput = els.searchTo.value.trim().toUpperCase();
@@ -1803,8 +1809,10 @@ function renderList() {
     if (!flightMatchesFilters(f)) return;
     const li = document.createElement('li');
     li.className = 'flight-card' + (visibleIds.has(f.id) ? '' : ' hidden-flight');
-    const complete = traceComplete(f);
-    if (!complete) li.className += ' incomplete';
+    const noTrace = pathPoints(f).length === 0;
+    const complete = !noTrace && traceComplete(f);
+    if (noTrace) li.className += ' no-trace';
+    else if (!complete) li.className += ' incomplete';
     const chartBox = document.createElement('div');
     chartBox.className = 'fc-chart hidden';
     const chartCanvas = document.createElement('canvas');
@@ -1920,6 +1928,13 @@ function renderList() {
     acEl.textContent = [f.registration, normAircraftType(f.aircraftType)].filter(Boolean).join(' · ');
     metaRow.appendChild(dot);
     metaRow.appendChild(acEl);
+    const rwyText = [f.rwyDep ? '🛫 ' + f.rwyDep : '', f.rwyArr ? '🛬 ' + f.rwyArr : ''].filter(Boolean).join(' · ');
+    if (rwyText) {
+      const rwyEl = document.createElement('span');
+      rwyEl.className = 'fc-rwy';
+      rwyEl.textContent = rwyText;
+      metaRow.appendChild(rwyEl);
+    }
 
     if (metricMax > 0) {
       const val = sortValue(f, sortKey) || 0;
@@ -2330,13 +2345,33 @@ function exportJson() {
   setStatus('Carnet exporté (' + flights.length + ' vols).', 'success');
 }
 
+function completerAirport(place) {
+  if (!place || typeof place !== 'object') return place;
+  if (Number.isFinite(place.lat) && Number.isFinite(place.lon)) return place;
+  const found = findAirportByCode(place.icao || place.iata);
+  if (!found) return place;
+  return Object.assign({}, place, {
+    lat: found.lat,
+    lon: found.lon,
+    icao: place.icao || found.icao,
+    iata: place.iata || found.iata,
+  });
+}
+
 async function importJson(file) {
   try {
     const text = await file.text();
     const data = JSON.parse(text);
     const incoming = Array.isArray(data) ? data : data.flights;
     if (!Array.isArray(incoming)) throw new Error('format inattendu');
-    const valid = incoming.filter((f) => f && f.id && Array.isArray(f.path));
+    const valid = incoming
+      .filter((f) => f && f.id)
+      .map((f) => {
+        const rec = Object.assign({}, f, { path: Array.isArray(f.path) ? f.path : [] });
+        rec.origin = completerAirport(rec.origin);
+        rec.destination = completerAirport(rec.destination);
+        return rec;
+      });
     if (!valid.length) throw new Error('aucun vol valide dans le fichier');
     await dbPutMany(valid);
     valid.forEach((f) => visibleIds.add(f.id));
@@ -2348,7 +2383,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '87';
+const APP_VERSION = '88';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
