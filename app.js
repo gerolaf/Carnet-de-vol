@@ -168,7 +168,6 @@ const els = {
   searchFrom: document.getElementById('search-from'),
   searchTo: document.getElementById('search-to'),
   searchSwap: document.getElementById('search-swap'),
-  dirMode: document.getElementById('dir-mode'),
   shadeMode: document.getElementById('shade-mode'),
   btnExport: document.getElementById('btn-export'),
   btnSync: document.getElementById('btn-sync'),
@@ -1269,10 +1268,6 @@ async function searchOneFlight(callsignInput, dateStr, regInput, prefix) {
   }
 }
 
-const ALLER_LIGHT = [212, 255, 47];
-const ALLER_DARK = [0, 200, 83];
-const RETOUR_LIGHT = [255, 145, 0];
-const RETOUR_DARK = [255, 45, 149];
 const VALUE_RAMP = [
   [0, [0, 230, 118]],
   [0.33, [198, 255, 0]],
@@ -1302,27 +1297,6 @@ function mixColor(a, b, t) {
   return a.map((c, i) => Math.round(c + (b[i] - c) * t));
 }
 
-function lerpColor(a, b, t) {
-  return 'rgb(' + mixColor(a, b, t).join(',') + ')';
-}
-
-function homeBase() {
-  const counts = new Map();
-  for (const f of flights) {
-    const code = f.origin && airportLabel(f.origin);
-    if (code && code !== '?') counts.set(code, (counts.get(code) || 0) + 1);
-  }
-  let best = null;
-  let bestN = 0;
-  for (const [code, n] of counts) {
-    if (n > bestN) {
-      best = code;
-      bestN = n;
-    }
-  }
-  return best;
-}
-
 function durationScale() {
   let min = Infinity;
   let max = -Infinity;
@@ -1336,61 +1310,26 @@ function durationScale() {
   return { min, max };
 }
 
-function isAller(f) {
-  const base = homeBase();
-  const from = f.origin && airportLabel(f.origin);
-  const to = f.destination && airportLabel(f.destination);
-  if (base && from === base) return true;
-  if (base && to === base) return false;
-  const digits = String(f.callsignIcao || f.callsign || '').replace(/\D/g, '');
-  const n = parseInt(digits, 10);
-  return Number.isFinite(n) ? n % 2 === 0 : true;
-}
-
-function familyColorRgb(aller, t) {
-  return aller ? mixColor(ALLER_LIGHT, ALLER_DARK, t) : mixColor(RETOUR_LIGHT, RETOUR_DARK, t);
-}
-
-function traceColorRgb(f, scale) {
-  const seconds = airStats(f).seconds;
-  let t;
-  if (!scale) t = 0.5;
-  else t = Math.max(0, Math.min(1, (seconds - scale.min) / (scale.max - scale.min)));
-  return familyColorRgb(isAller(f), t);
-}
-
 const COLOR_MODE_KEY = 'carnet-de-vol.color-mode';
-const DIR_MODES = ['pair', 'uni'];
-const SHADE_MODES = ['none', 'alt', 'speed', 'duration', 'dist'];
+const SHADE_MODES = ['progress', 'none', 'alt', 'speed', 'duration', 'dist'];
 const UNI_COLOR = [0, 229, 255];
-let dirMode = 'pair';
-let shadeMode = 'none';
+let shadeMode = 'progress';
 
 function loadColorMode() {
-  let dir = 'pair';
-  let shade = 'none';
+  let shade = 'progress';
   const raw = localStorage.getItem(COLOR_MODE_KEY);
   if (raw) {
     try {
       const saved = JSON.parse(raw);
-      if (saved && saved.v === 2 && DIR_MODES.includes(saved.dir) && SHADE_MODES.includes(saved.shade)) {
-        dir = saved.dir;
-        shade = saved.shade;
-      }
-    } catch (e) {
-      if (raw === 'aller') { dir = 'pair'; shade = 'none'; }
-      else if (raw === 'alt') { dir = 'uni'; shade = 'alt'; }
-      else if (['speed', 'duration', 'dist'].includes(raw)) { dir = 'uni'; shade = raw; }
-    }
+      if (saved && saved.v === 3 && SHADE_MODES.includes(saved.shade)) shade = saved.shade;
+    } catch (e) { /* préférence illisible : valeur par défaut */ }
   }
-  dirMode = dir;
   shadeMode = shade;
-  if (els.dirMode) els.dirMode.value = dirMode;
   if (els.shadeMode) els.shadeMode.value = shadeMode;
 }
 
 function saveColorMode() {
-  localStorage.setItem(COLOR_MODE_KEY, JSON.stringify({ v: 2, dir: dirMode, shade: shadeMode }));
+  localStorage.setItem(COLOR_MODE_KEY, JSON.stringify({ v: 3, shade: shadeMode }));
 }
 
 function metricValue(f, mode) {
@@ -1421,11 +1360,8 @@ function metricNorm(f, scale) {
 
 function flightColorRgb(f, scale) {
   if (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') {
-    const t = metricNorm(f, scale);
-    if (dirMode === 'pair') return familyColorRgb(isAller(f), t);
-    return valueRampRgb(t);
+    return valueRampRgb(metricNorm(f, scale));
   }
-  if (dirMode === 'pair') return familyColorRgb(isAller(f), 0.5);
   return UNI_COLOR.slice();
 }
 
@@ -1567,18 +1503,10 @@ function updateLegend() {
     legendEl.innerHTML = '<span class="legend-bar" style="background:'
       + rampCssGradient(ALT_COLOR_STOPS.map(([ft, c]) => [ft / 40000, c])) + '"></span>'
       + '<em>altitude : basse → haute</em>';
-  } else if (dirMode === 'pair' && metricOn) {
-    const scale = metricScale(shadeMode);
-    const grad = (a, b) => 'linear-gradient(90deg, rgb(' + a.join(',') + '), rgb(' + b.join(',') + '))';
-    legendEl.title = 'La couleur suit la vitesse sol le long de la trace : barre du haut = aller (jaune-vert → vert), barre du bas = retour (orange → rose).';
-    legendEl.innerHTML = '<span class="legend-row"><span class="legend-bar" style="background:' + grad(ALLER_LIGHT, ALLER_DARK) + '"></span>'
-      + '<em>aller : ' + rangeText(scale) + '</em></span>'
-      + '<span class="legend-row"><span class="legend-bar" style="background:' + grad(RETOUR_LIGHT, RETOUR_DARK) + '"></span>'
-      + '<em>retour : ' + rangeText(scale) + '</em></span>';
-  } else if (dirMode === 'pair') {
-    legendEl.title = 'Jaune-vert = aller (au départ de votre aéroport principal), orange/rose = retour.';
-    legendEl.innerHTML = '<span><i style="background:' + lerpColor(ALLER_LIGHT, ALLER_DARK, 0.5) + '"></i>Aller</span>'
-      + '<span><i style="background:' + lerpColor(RETOUR_LIGHT, RETOUR_DARK, 0.5) + '"></i>Retour</span>';
+  } else if (shadeMode === 'progress') {
+    legendEl.title = 'Bleu = au départ du vol, orange = à l\'arrivée. La couleur suit la progression du vol.';
+    legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(37,99,235),rgb(249,115,22))"></span>'
+      + '<em>départ → arrivée</em>';
   } else if (metricOn) {
     const scale = metricScale(shadeMode);
     legendEl.title = 'Du vert fluo au rose fluo : vitesse sol le long de la trace (comme pour l\'altitude).';
@@ -1709,8 +1637,26 @@ const HeatCanvas = L.Layer.extend({
   },
 });
 
-function altitudeSegments(f, cap) {
-  const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]) && Number.isFinite(p[3]));
+const PROGRESS_FROM = [37, 99, 235];
+const PROGRESS_TO = [249, 115, 22];
+
+function progressColorRgb(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return [0, 1, 2].map((c) => Math.round(PROGRESS_FROM[c] + (PROGRESS_TO[c] - PROGRESS_FROM[c]) * x));
+}
+
+function progressSegments(f, cap) {
+  const pts = pathPoints(f);
+  const step = Math.max(1, Math.ceil(pts.length / (cap || 300)));
+  const segs = [];
+  for (let i = step; i < pts.length; i += step) {
+    const t = i / Math.max(1, pts.length - 1);
+    segs.push({ a: [pts[i - step][0], pts[i - step][1]], b: [pts[i][0], pts[i][1]], color: 'rgb(' + progressColorRgb(t).join(',') + ')' });
+  }
+  return segs;
+}
+
+function altitudeSegments(f, cap) {  const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]) && Number.isFinite(p[3]));
   const step = Math.max(1, Math.ceil(pts.length / (cap || 300)));
   const segs = [];
   for (let i = step; i < pts.length; i += step) {
@@ -1734,7 +1680,7 @@ function speedSegments(f, scale, cap) {
     if (ktA === null || ktB === null) continue;
     const kt = (ktA + ktB) / 2;
     const t = scale ? Math.max(0, Math.min(1, (kt - scale.min) / (scale.max - scale.min))) : 0.5;
-    const rgb = dirMode === 'pair' ? familyColorRgb(isAller(f), t) : valueRampRgb(t);
+    const rgb = valueRampRgb(t);
     segs.push({ a: [pts[i - step][1], pts[i - step][2]], b: [pts[i][1], pts[i][2]], color: 'rgb(' + rgb.join(',') + ')' });
   }
   return segs;
@@ -2178,6 +2124,17 @@ function drawMap() {
           L.polyline(pts, { color: flightColor(f, scale), weight: 2, opacity: 0.9 })
               .addTo(traceLayer);
         }
+      } else if (shadeMode === 'progress') {
+        const segs = progressSegments(f);
+        if (segs.length) {
+          for (const seg of segs) {
+            L.polyline([seg.a, seg.b], { color: seg.color, weight: 2, opacity: 0.9 })
+                  .addTo(traceLayer);
+          }
+        } else {
+          L.polyline(pts, { color: flightColor(f, scale), weight: 2, opacity: 0.9 })
+              .addTo(traceLayer);
+        }
       } else {
         L.polyline(pts, { color: flightColor(f, scale), weight: 2, opacity: 0.9 })
           .addTo(traceLayer);
@@ -2383,7 +2340,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '88';
+const APP_VERSION = '89';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2426,13 +2383,6 @@ function init() {
     sortKey = els.sortKey.value;
     localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey, dir: sortDir }));
     renderList();
-  });
-  els.dirMode.addEventListener('change', () => {
-    dirMode = els.dirMode.value;
-    saveColorMode();
-    updateLegend();
-    renderList();
-    drawMap();
   });
   els.shadeMode.addEventListener('change', () => {
     shadeMode = els.shadeMode.value;
