@@ -1771,6 +1771,16 @@ function renderList() {
     else if (!complete) li.className += ' incomplete';
     const chartBox = document.createElement('div');
     chartBox.className = 'fc-chart hidden';
+    if (!complete && !noTrace) {
+      const comp = traceCompleteness(f);
+      if (comp) {
+        const info = document.createElement('div');
+        info.className = 'fc-complete-info';
+        info.textContent = 'Trace complète à ' + comp.pct + ' % ('
+          + Math.round(comp.missingKm / 1.852) + ' NM manquants)';
+        chartBox.appendChild(info);
+      }
+    }
     const chartCanvas = document.createElement('canvas');
     chartBox.appendChild(chartCanvas);
 
@@ -1947,6 +1957,23 @@ function renderList() {
     li.appendChild(main);
     els.list.appendChild(li);
   });
+}
+
+function traceCompleteness(f) {
+  const pts = pathPoints(f);
+  if (!pts || pts.length < 2) return null;
+  const o = snapPlace(f.origin);
+  const d = snapPlace(f.destination);
+  if (!o || !d || !Number.isFinite(o.lat) || !Number.isFinite(o.lon)
+    || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return null;
+  const direct = haversineKm(o.lat, o.lon, d.lat, d.lon);
+  if (!(direct > 1)) return null;
+  const missing = haversineKm(o.lat, o.lon, pts[0][0], pts[0][1])
+    + haversineKm(d.lat, d.lon, pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  return {
+    pct: Math.max(0, Math.min(100, Math.round(100 * (1 - missing / direct)))),
+    missingKm: Math.max(0, Math.round(missing)),
+  };
 }
 
 function traceComplete(f) {
@@ -2350,7 +2377,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '90';
+const APP_VERSION = '91';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
