@@ -1787,22 +1787,6 @@ function renderList() {
         chartBox.appendChild(info);
       }
     }
-    const approachRow = document.createElement('div');
-    approachRow.className = 'fc-approach';
-    approachRow.appendChild(document.createTextNode('📄 Approches : '));
-    let approachCount = 0;
-    [[f.origin, 'dep'], [f.destination, 'arr']].forEach(([p, role]) => {
-      const url = aipApproachUrl(p && p.icao);
-      if (!url) return;
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = p.icao.toUpperCase() + ' ' + role;
-      approachRow.appendChild(a);
-      approachCount += 1;
-    });
-    if (approachCount) chartBox.appendChild(approachRow);
     const chartCanvas = document.createElement('canvas');
     chartBox.appendChild(chartCanvas);
 
@@ -2107,20 +2091,6 @@ function visibleFlights() {
   return flights.filter((f) => visibleIds.has(f.id) && flightMatchesFilters(f));
 }
 
-const AIP_AERO_SLUGS = {
-  LF: 'fr', LE: 'es', GC: 'es', LP: 'pt', LI: 'it', LG: 'gr',
-  EH: 'nl', ED: 'de', LS: 'ch', LO: 'at',
-};
-
-function aipApproachUrl(icao) {
-  const code = (icao || '').toUpperCase();
-  if (!/^[A-Z]{4}$/.test(code)) return null;
-  const slug = AIP_AERO_SLUGS[code.slice(0, 2)];
-  return slug
-    ? 'https://aip.aero/' + slug + '/en/?' + code
-    : 'https://aip.aero/?' + code;
-}
-
 function initMap() {
   map = L.map('map').setView([46.6, 2.4], 5);
   const plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -2417,7 +2387,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '95';
+const APP_VERSION = '96';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
