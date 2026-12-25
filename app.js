@@ -118,7 +118,6 @@ let deletedIds = new Map();
 let map = null;
 let traceLayer = null;
 let heatLayer = null;
-let airportZoomSave = null;
 let legendEl = null;
 let showAllFlights = false;
 
@@ -1491,9 +1490,9 @@ function rampCssGradient(stops) {
 function updateLegend() {
   if (!legendEl) return;
   if (els.directToggle && els.directToggle.checked) {
-    legendEl.title = 'Traces directes : une ligne par route. Plus la ligne est épaisse et opaque, plus la route a été parcourue.';
-    legendEl.innerHTML = '<span class="legend-row"><span class="legend-bar" style="background:rgb(0,102,255);height:2px"></span><em>parcourue 1 fois</em></span>'
-      + '<span class="legend-row"><span class="legend-bar" style="background:rgb(0,102,255);height:7px"></span><em>25 fois et plus</em></span>';
+    legendEl.title = 'Traces directes : une ligne par route (aller et retour comptés ensemble). La ligne la plus épaisse = votre route la plus parcourue.';
+    legendEl.innerHTML = '<span class="legend-row"><span class="legend-bar" style="background:rgb(0,102,255);height:1px"></span><em>1 vol</em></span>'
+      + '<span class="legend-row"><span class="legend-bar" style="background:rgb(0,102,255);height:12px"></span><em>route la plus parcourue</em></span>';
     return;
   }
   if (els.heatToggle && els.heatToggle.checked) {
@@ -2206,42 +2205,23 @@ function drawMap() {
       const d = snapPlace(f.destination);
       if (!o || !d || !Number.isFinite(o.lat) || !Number.isFinite(o.lon)
         || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
-      const key = placeKey(o) + '>' + placeKey(d);
+      const key = [placeKey(o), placeKey(d)].sort().join('>');
       const r = routes.get(key);
       if (r) r.n += 1;
       else routes.set(key, { o, d, n: 1 });
     });
+    let maxRoute = 1;
     for (const r of routes.values()) {
-      const t = Math.min(1, Math.sqrt(r.n / 25));
+      if (r.n > maxRoute) maxRoute = r.n;
+    }
+    for (const r of routes.values()) {
+      const t = r.n / maxRoute;
       L.polyline([[r.o.lat, r.o.lon], [r.d.lat, r.d.lon]], {
         color: '#0066ff',
-        weight: 1.5 + 4.5 * t,
-        opacity: 0.5 + 0.4 * t,
+        weight: 1 + 11 * t,
+        opacity: 0.45 + 0.5 * t,
       }).addTo(traceLayer);
     }
-  }
-  for (const [code, place] of airports) {
-    const cnt = airportCounts.get(code) || 1;
-    const t = Math.min(1, Math.sqrt(cnt / 25));
-    L.circleMarker([place.lat, place.lon], {
-      radius: 2.5 + 3.5 * t,
-      color: shadeMode === 'alt' ? '#1f2933' : '#c2410c',
-      weight: 1 + 1.5 * t,
-      opacity: 0.45 + 0.55 * t,
-      fillOpacity: 0.2 + 0.55 * t,
-    }).on('click', () => {
-      const c = map.getCenter();
-      const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
-      if (airportZoomSave && nearPlace && map.getZoom() <= 10) {
-        map.setView(airportZoomSave.center, airportZoomSave.zoom);
-        airportZoomSave = null;
-      } else {
-        airportZoomSave = { center: c, zoom: map.getZoom() };
-        const dLat = 50 / 111;
-        const dLon = 50 / (111 * Math.cos(place.lat * Math.PI / 180));
-        map.fitBounds([[place.lat - dLat, place.lon - dLon], [place.lat + dLat, place.lon + dLon]]);
-      }
-    }).addTo(traceLayer);
   }
   if (!directOn) shown.forEach((f) => {
     const pts = pathPoints(f);
@@ -2267,7 +2247,7 @@ function drawMap() {
 
   for (const [code, place] of airports) {
     const cnt = airportCounts.get(code) || 1;
-    const op = (0.3 + 0.7 * Math.min(1, Math.sqrt(cnt / 25))).toFixed(2);
+    const op = (0.25 + 0.75 * Math.min(1, Math.sqrt(cnt / 25))).toFixed(2);
     L.marker([place.lat, place.lon], {
       icon: L.divIcon({ className: 'airport-label', html: '<span style="opacity:' + op + '">' + airportLabel(place) + '</span>', iconSize: [0, 0] }),
       interactive: false,
@@ -2407,7 +2387,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '92';
+const APP_VERSION = '93';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
