@@ -2091,6 +2091,10 @@ function visibleFlights() {
   return flights.filter((f) => visibleIds.has(f.id) && flightMatchesFilters(f));
 }
 
+function openaipKey() {
+  try { return localStorage.getItem('carnet-de-vol.openaip-key') || ''; } catch (e) { return ''; }
+}
+
 function initMap() {
   map = L.map('map').setView([46.6, 2.4], 5);
   const plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -2101,8 +2105,24 @@ function initMap() {
     maxZoom: 18,
     attribution: 'Imagerie &copy; Esri, Maxar, Earthstar Geographics',
   });
+  const OPENAIP_URL = 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png';
+  const aero = L.tileLayer(OPENAIP_URL + '?apiKey=' + encodeURIComponent(openaipKey()), {
+    maxZoom: 13,
+    maxNativeZoom: 13,
+    attribution: '&copy; openAIP (CC BY-NC-SA)',
+  });
   plan.addTo(map);
-  L.control.layers({ 'Plan': plan, 'Satellite': satellite }, {}, { position: 'topright' }).addTo(map);
+  L.control.layers({ 'Plan': plan, 'Satellite': satellite, 'Aéro (openAIP)': aero }, {}, { position: 'topright' }).addTo(map);
+  map.on('baselayerchange', (e) => {
+    if (e.name !== 'Aéro (openAIP)' || openaipKey()) return;
+    const key = window.prompt(
+      "Le fond aéronautique openAIP demande une clé gratuite : créez un compte sur openaip.net, puis dans votre profil (« API key ») copiez la clé et collez-la ici."
+    );
+    if (key && key.trim()) {
+      try { localStorage.setItem('carnet-de-vol.openaip-key', key.trim()); } catch (err) {}
+      aero.setUrl(OPENAIP_URL + '?apiKey=' + encodeURIComponent(key.trim()));
+    }
+  });
   traceLayer = L.layerGroup().addTo(map);
   const LegendControl = L.Control.extend({
     options: { position: 'bottomleft' },
@@ -2387,7 +2407,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '93';
+const APP_VERSION = '94';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
