@@ -1787,6 +1787,22 @@ function renderList() {
         chartBox.appendChild(info);
       }
     }
+    const approachRow = document.createElement('div');
+    approachRow.className = 'fc-approach';
+    approachRow.appendChild(document.createTextNode('📄 Approches : '));
+    let approachCount = 0;
+    [[f.origin, 'dep'], [f.destination, 'arr']].forEach(([p, role]) => {
+      const url = aipApproachUrl(p && p.icao);
+      if (!url) return;
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = p.icao.toUpperCase() + ' ' + role;
+      approachRow.appendChild(a);
+      approachCount += 1;
+    });
+    if (approachCount) chartBox.appendChild(approachRow);
     const chartCanvas = document.createElement('canvas');
     chartBox.appendChild(chartCanvas);
 
@@ -2091,8 +2107,18 @@ function visibleFlights() {
   return flights.filter((f) => visibleIds.has(f.id) && flightMatchesFilters(f));
 }
 
-function openaipKey() {
-  try { return localStorage.getItem('carnet-de-vol.openaip-key') || ''; } catch (e) { return ''; }
+const AIP_AERO_SLUGS = {
+  LF: 'fr', LE: 'es', GC: 'es', LP: 'pt', LI: 'it', LG: 'gr',
+  EH: 'nl', ED: 'de', LS: 'ch', LO: 'at',
+};
+
+function aipApproachUrl(icao) {
+  const code = (icao || '').toUpperCase();
+  if (!/^[A-Z]{4}$/.test(code)) return null;
+  const slug = AIP_AERO_SLUGS[code.slice(0, 2)];
+  return slug
+    ? 'https://aip.aero/' + slug + '/en/?' + code
+    : 'https://aip.aero/?' + code;
 }
 
 function initMap() {
@@ -2105,24 +2131,8 @@ function initMap() {
     maxZoom: 18,
     attribution: 'Imagerie &copy; Esri, Maxar, Earthstar Geographics',
   });
-  const OPENAIP_URL = 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png';
-  const aero = L.tileLayer(OPENAIP_URL + '?apiKey=' + encodeURIComponent(openaipKey()), {
-    maxZoom: 13,
-    maxNativeZoom: 13,
-    attribution: '&copy; openAIP (CC BY-NC-SA)',
-  });
   plan.addTo(map);
-  L.control.layers({ 'Plan': plan, 'Satellite': satellite, 'Aéro (openAIP)': aero }, {}, { position: 'topright' }).addTo(map);
-  map.on('baselayerchange', (e) => {
-    if (e.name !== 'Aéro (openAIP)' || openaipKey()) return;
-    const key = window.prompt(
-      "Le fond aéronautique openAIP demande une clé gratuite : créez un compte sur openaip.net, puis dans votre profil (« API key ») copiez la clé et collez-la ici."
-    );
-    if (key && key.trim()) {
-      try { localStorage.setItem('carnet-de-vol.openaip-key', key.trim()); } catch (err) {}
-      aero.setUrl(OPENAIP_URL + '?apiKey=' + encodeURIComponent(key.trim()));
-    }
-  });
+  L.control.layers({ 'Plan': plan, 'Satellite': satellite }, {}, { position: 'topright' }).addTo(map);
   traceLayer = L.layerGroup().addTo(map);
   const LegendControl = L.Control.extend({
     options: { position: 'bottomleft' },
@@ -2407,7 +2417,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '94';
+const APP_VERSION = '95';
 
 function showVersion() {
   const footer = document.getElementById('app-version');

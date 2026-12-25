@@ -279,6 +279,16 @@ details[open] summary { margin-bottom: 0.5rem; }
 
 #flight-list li.incomplete { border-left-color: #f97316; }
 #flight-list li.no-trace { border-left-color: #dc2626; }
+.fc-approach {
+  padding: 0.1rem 0.2rem 0.4rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.fc-approach a {
+  color: var(--accent);
+  margin-right: 0.5rem;
+  white-space: nowrap;
+}
 .fc-complete-info {
   padding: 0.15rem 0.2rem 0.35rem;
   font-size: 0.72rem;
