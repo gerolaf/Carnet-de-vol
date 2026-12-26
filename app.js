@@ -2946,7 +2946,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '109';
+const APP_VERSION = '110';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
