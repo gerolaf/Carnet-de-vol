@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=98">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=98">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=99">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=99">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=98">
+  <link rel="stylesheet" href="style.css?v=99">
 </head>
 <body>
   <header>
@@ -126,6 +126,12 @@
   <section id="stats-panel" class="tool-panel hidden">
     <section class="filters">
       <h2>Statistiques</h2>
+      <div class="stats-counters">
+        <div class="stat-card"><span class="stat-num" id="stat-avions">–</span><span class="stat-label">Avions</span></div>
+        <div class="stat-card"><span class="stat-num" id="stat-routes">–</span><span class="stat-label">Routes</span></div>
+        <div class="stat-card"><span class="stat-num" id="stat-aeroports">–</span><span class="stat-label">Aéroports</span></div>
+        <div class="stat-card"><span class="stat-num" id="stat-pays">–</span><span class="stat-label">Pays</span></div>
+      </div>
       <div class="filter-row">
         <div class="filter-field">
           <label for="stats-airport">Aéroport</label>
@@ -240,6 +246,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=98"></script>
+  <script src="app.js?v=99"></script>
 </body>
 </html>

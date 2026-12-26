@@ -162,6 +162,10 @@ const els = {
   statsDepNone: document.getElementById('stats-dep-none'),
   statsArrNone: document.getElementById('stats-arr-none'),
   statsRoutes: document.getElementById('stats-routes'),
+  statAvions: document.getElementById('stat-avions'),
+  statRoutes: document.getElementById('stat-routes'),
+  statAeroports: document.getElementById('stat-aeroports'),
+  statPays: document.getElementById('stat-pays'),
   filterComplete: document.getElementById('filter-complete'),
   showAllBtn: document.getElementById('show-all-btn'),
   sortKey: document.getElementById('sort-key'),
@@ -2235,6 +2239,11 @@ function pieLegend(target, entries, total) {
 }
 
 function renderStats() {
+  const c = statsCounters();
+  els.statAvions.textContent = c.avions;
+  els.statRoutes.textContent = c.routes;
+  els.statAeroports.textContent = c.aeroports;
+  els.statPays.textContent = c.pays;
   const dep = statsRunwayEntries('dep');
   const arr = statsRunwayEntries('arr');
   const depEntries = dep.withRwy.slice();
@@ -2279,10 +2288,52 @@ function topRoutes(n) {
     const o = f.origin ? airportLabel(f.origin) : '';
     const d = f.destination ? airportLabel(f.destination) : '';
     if (!o || !d || o === '?' || d === '?' || o === d) continue;
-    const key = [o, d].sort().join(' ↔ ');
+    const key = o + ' → ' + d;
     counts.set(key, (counts.get(key) || 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+
+const ICAO_COUNTRY = {
+  LF: 'France', LE: 'Espagne', GC: 'Espagne', GE: 'Espagne', LP: 'Portugal',
+  LI: 'Italie', LG: 'Grèce', LM: 'Malte', LD: 'Croatie', LQ: 'Bosnie-Herzégovine',
+  LY: 'Serbie', LK: 'Tchéquie', LH: 'Hongrie', LO: 'Autriche', LX: 'Luxembourg',
+  LZ: 'Slovaquie', LJ: 'Slovénie', LC: 'Chypre', LL: 'Israël',
+  ED: 'Allemagne', ET: 'Allemagne', EB: 'Belgique', EH: 'Pays-Bas',
+  EK: 'Danemark', ES: 'Suède', EN: 'Norvège', EF: 'Finlande',
+  EE: 'Estonie', EV: 'Lettonie', EY: 'Lituanie', EP: 'Pologne',
+  EG: 'Royaume-Uni', EI: 'Irlande',
+  GM: 'Maroc', DA: 'Algérie', DT: 'Tunisie', HE: 'Égypte', GV: 'Cap-Vert',
+  K: 'États-Unis', C: 'Canada',
+};
+
+function icaoCountry(icao) {
+  const code = (icao || '').toUpperCase();
+  if (code.length < 1) return null;
+  return ICAO_COUNTRY[code.slice(0, 2)] || ICAO_COUNTRY[code.slice(0, 1)] || null;
+}
+
+function statsCounters() {
+  const avions = new Set();
+  const routes = new Set();
+  const aeroports = new Set();
+  const pays = new Set();
+  for (const f of flights) {
+    if (f.registration) avions.add(f.registration.toUpperCase());
+    const o = f.origin ? airportLabel(f.origin) : '';
+    const d = f.destination ? airportLabel(f.destination) : '';
+    for (const label of [o, d]) {
+      if (label && label !== '?') aeroports.add(label);
+    }
+    if (o && d && o !== '?' && d !== '?' && o !== d) {
+      routes.add([o, d].sort().join(' ↔ '));
+    }
+    for (const p of [f.origin, f.destination]) {
+      const pays_ = p ? icaoCountry(p.icao) : null;
+      if (pays_) pays.add(pays_);
+    }
+  }
+  return { avions: avions.size, routes: routes.size, aeroports: aeroports.size, pays: pays.size };
 }
 
 function populateStats() {
@@ -2623,7 +2674,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '98';
+const APP_VERSION = '99';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
