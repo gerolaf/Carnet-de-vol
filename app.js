@@ -166,6 +166,7 @@ const els = {
   statRoutes: document.getElementById('stat-routes'),
   statAeroports: document.getElementById('stat-aeroports'),
   statPays: document.getElementById('stat-pays'),
+  statDetail: document.getElementById('stats-detail'),
   filterComplete: document.getElementById('filter-complete'),
   showAllBtn: document.getElementById('show-all-btn'),
   sortKey: document.getElementById('sort-key'),
@@ -2238,6 +2239,59 @@ function pieLegend(target, entries, total) {
   });
 }
 
+const STAT_DETAIL_LABELS = { avions: 'Avions', routes: 'Routes', aeroports: 'Aéroports', pays: 'Pays' };
+let statsDetailKind = null;
+
+function statsDetailEntries(kind) {
+  const counts = new Map();
+  const bump = (label) => {
+    if (!label) return;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  };
+  for (const f of visibleFlights()) {
+    if (kind === 'avions') {
+      bump(f.registration ? f.registration.toUpperCase() : null);
+    } else if (kind === 'routes') {
+      const o = f.origin ? airportLabel(f.origin) : '';
+      const d = f.destination ? airportLabel(f.destination) : '';
+      if (o && d && o !== '?' && d !== '?' && o !== d) bump(o + ' → ' + d);
+    } else if (kind === 'aeroports') {
+      for (const p of [f.origin, f.destination]) bump(p ? airportLabel(p) : '');
+    } else if (kind === 'pays') {
+      for (const p of [f.origin, f.destination]) bump(p ? icaoCountry(p.icao) : null);
+    }
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+function renderStatsDetail() {
+  const cards = { avions: 'card-avions', routes: 'card-routes', aeroports: 'card-aeroports', pays: 'card-pays' };
+  for (const id of Object.values(cards)) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active', statsDetailKind && el.dataset.kind === statsDetailKind);
+  }
+  if (!els.statDetail) return;
+  if (!statsDetailKind) {
+    els.statDetail.classList.add('hidden');
+    els.statDetail.innerHTML = '';
+    return;
+  }
+  const entries = statsDetailEntries(statsDetailKind);
+  els.statDetail.classList.remove('hidden');
+  els.statDetail.innerHTML = '';
+  if (!entries.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Aucun vol filtré.';
+    els.statDetail.appendChild(li);
+    return;
+  }
+  for (const [label, count] of entries) {
+    const li = document.createElement('li');
+    li.textContent = label + ' — ' + count + (count > 1 ? ' vols' : ' vol');
+    els.statDetail.appendChild(li);
+  }
+}
+
 function refreshStats() {
   if (!document.getElementById('stats-panel').classList.contains('hidden')) {
     requestAnimationFrame(renderStats);
@@ -2286,6 +2340,7 @@ function renderStats() {
     li.textContent = 'Pas encore de routes à afficher.';
     els.statsRoutes.appendChild(li);
   }
+  renderStatsDetail();
 }
 
 function topRoutes(n) {
@@ -2680,7 +2735,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '101';
+const APP_VERSION = '102';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2729,6 +2784,13 @@ function init() {
     els.statsAirport.addEventListener('change', () => {
       requestAnimationFrame(renderStats);
     });
+    for (const card of document.querySelectorAll('.stat-card[data-kind]')) {
+      card.addEventListener('click', () => {
+        const kind = card.dataset.kind;
+        statsDetailKind = statsDetailKind === kind ? null : kind;
+        renderStatsDetail();
+      });
+    }
   }
   els.btnExport.addEventListener('click', exportJson);
   els.btnSync.addEventListener('click', () => syncFlights(false));

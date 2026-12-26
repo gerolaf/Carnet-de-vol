@@ -649,6 +649,29 @@ details[open] summary { margin-bottom: 0.5rem; }
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.4rem 0.2rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.stat-card.active {
+  background: #e0edff;
+  border-color: #3b82f6;
+}
+
+.stats-detail {
+  margin: 0.4rem 0 0.2rem;
+  padding: 0.2rem 0.2rem 0.2rem 1.1rem;
+  font-size: 0.78rem;
+  color: var(--text);
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.stats-detail li {
+  margin: 0.15rem 0;
 }
 
 .stat-num {
