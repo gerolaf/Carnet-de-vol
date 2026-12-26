@@ -2400,23 +2400,54 @@ function topRoutes(n) {
 }
 
 const ICAO_COUNTRY = {
-  LF: 'France', LE: 'Espagne', GC: 'Espagne', GE: 'Espagne', LP: 'Portugal',
-  LI: 'Italie', LG: 'Grèce', LM: 'Malte', LD: 'Croatie', LQ: 'Bosnie-Herzégovine',
-  LY: 'Serbie', LK: 'Tchéquie', LH: 'Hongrie', LO: 'Autriche', LX: 'Luxembourg',
-  LZ: 'Slovaquie', LJ: 'Slovénie', LC: 'Chypre', LL: 'Israël',
-  ED: 'Allemagne', ET: 'Allemagne', EB: 'Belgique', EH: 'Pays-Bas',
-  EK: 'Danemark', ES: 'Suède', EN: 'Norvège', EF: 'Finlande',
-  EE: 'Estonie', EV: 'Lettonie', EY: 'Lituanie', EP: 'Pologne',
-  EG: 'Royaume-Uni', EI: 'Irlande',
-  GM: 'Maroc', DA: 'Algérie', DT: 'Tunisie', HE: 'Égypte', GV: 'Cap-Vert',
-  OE: 'Arabie saoudite', OL: 'Liban', OM: 'Émirats arabes unis', OO: 'Oman',
-  OT: 'Qatar', OB: 'Bahreïn', OK: 'Koweït', OJ: 'Jordanie', LW: 'Macédoine du Nord',
-  K: 'États-Unis', C: 'Canada',
+  AG: 'Îles Salomon', AN: 'Nauru / Micronésie', AP: 'Pakistan', AY: 'Papouasie-Nouvelle-Guinée',
+  DA: 'Algérie', DB: 'Bénin', DF: 'Burkina Faso', DG: 'Ghana', DI: "Côte d'Ivoire",
+  DN: 'Nigeria', DR: 'Niger', DT: 'Tunisie', DX: 'Togo',
+  EB: 'Belgique', ED: 'Allemagne', EE: 'Estonie', EF: 'Finlande', EG: 'Royaume-Uni',
+  EH: 'Pays-Bas', EI: 'Irlande', EK: 'Danemark', EN: 'Norvège', EP: 'Pologne',
+  ES: 'Suède', ET: 'Allemagne', EV: 'Lettonie', EY: 'Lituanie',
+  FA: 'Afrique du Sud', FB: 'Botswana', FC: 'Congo', FD: 'Eswatini',
+  FG: 'Guinée équatoriale', FK: 'Cameroun', FL: 'Lesotho', FI: 'Maurice', FM: 'Madagascar',
+  FN: 'Angola', FO: 'Gabon', FP: 'São Tomé-et-Príncipe', FQ: 'Mozambique',
+  FS: 'Sénégal', FW: 'Malawi', FX: 'Rwanda', FY: 'Namibie', FZ: 'RD Congo',
+  GA: 'Mali', GB: 'Gambie', GC: 'Espagne', GD: 'Guinée-Bissau', GE: 'Espagne',
+  GF: 'Sierra Leone', GG: 'Guinée-Bissau', GL: 'Libéria', GM: 'Maroc', GO: 'Sénégal',
+  GQ: 'Mauritanie', GU: 'Guinée', GV: 'Cap-Vert',
+  HA: 'Éthiopie', HB: 'Burundi', HC: 'Somalie', HD: 'Djibouti', HE: 'Égypte',
+  HH: 'Érythrée', HK: 'Kenya', HL: 'Libye',
+  LA: 'Albanie', LB: 'Bulgarie', LC: 'Chypre', LD: 'Croatie', LE: 'Espagne',
+  LF: 'France', LG: 'Grèce', LH: 'Hongrie', LI: 'Italie', LJ: 'Slovénie',
+  LK: 'Tchéquie', LL: 'Israël', LM: 'Malte', LO: 'Autriche', LP: 'Portugal',
+  LQ: 'Bosnie-Herzégovine', LR: 'Roumanie', LS: 'Suisse', LT: 'Turquie',
+  LU: 'Moldavie', LW: 'Macédoine du Nord', LX: 'Luxembourg', LY: 'Serbie', LZ: 'Slovaquie',
+  MD: 'République dominicaine', MK: 'Jamaïque', MM: 'Mexique', MN: 'Nicaragua',
+  MP: 'Panama', MR: 'Costa Rica', MS: 'Salvador', MT: 'Guatemala / Haïti',
+  MU: 'Cuba', MW: 'Honduras', MY: 'Bahamas', MZ: 'Belize',
+  NF: 'Fidji / Tonga', NG: 'Kiribati', NS: 'Samoa', NT: 'Polynésie française',
+  NV: 'Vanuatu', NW: 'Nouvelle-Calédonie', NZ: 'Nouvelle-Zélande',
+  OA: 'Afghanistan', OB: 'Bahreïn', OE: 'Arabie saoudite', OI: 'Iran',
+  OJ: 'Jordanie', OK: 'Koweït', OL: 'Liban', OM: 'Émirats arabes unis',
+  OR: 'Irak', OS: 'Syrie', OT: 'Qatar', OO: 'Oman', OY: 'Yémen',
+  PK: 'Îles Marshall', PG: 'Guam', RC: 'Taïwan', RP: 'Philippines',
+  SA: 'Brésil', SB: 'Brésil', SC: 'Chili', SD: 'Brésil', SE: 'Équateur',
+  SG: 'Paraguay', SJ: 'Brésil', SK: 'Colombie', SL: 'Bolivie', SN: 'Brésil',
+  SP: 'Pérou', SS: 'Brésil', SU: 'Uruguay', SV: 'Venezuela', SW: 'Brésil',
+  TB: 'Barbade', TD: 'Dominique', TF: 'Antilles françaises', TI: 'Îles Vierges américaines',
+  TJ: 'Porto Rico', TN: 'Curaçao / Aruba', TT: 'Trinidad-et-Tobago',
+  UA: 'Kazakhstan', UB: 'Azerbaïdjan', UC: 'Kirghizistan', UD: 'Arménie',
+  UE: 'Russie', UH: 'Russie', UK: 'Ukraine', UL: 'Russie', UM: 'Biélorussie',
+  UN: 'Russie', UR: 'Russie', US: 'Russie', UT: 'Ouzbékistan / Tadjikistan / Turkménistan', UU: 'Russie',
+  VA: 'Inde', VC: 'Sri Lanka', VD: 'Cambodge', VE: 'Inde', VG: 'Bangladesh',
+  VH: 'Hong Kong', VI: 'Inde', VL: 'Laos', VM: 'Macao', VN: 'Népal',
+  VO: 'Inde', VQ: 'Bhoutan', VR: 'Maldives', VT: 'Thaïlande', VV: 'Viêt Nam', VY: 'Myanmar',
+  WA: 'Indonésie', WB: 'Malaisie orientale / Brunei', WI: 'Indonésie', WM: 'Malaisie',
+  WR: 'Indonésie', WS: 'Singapour',
+  K: 'États-Unis', C: 'Canada', Y: 'Australie', Z: 'Chine',
 };
 
 const ICAO_COUNTRY3 = {
   LYPG: 'Monténégro', LYTV: 'Monténégro', LYPO: 'Monténégro',
-  BKPR: 'Kosovo',
+  BKPR: 'Kosovo', LXGB: 'Gibraltar',
 };
 
 function icaoCountry(icao) {
@@ -2787,7 +2818,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '105';
+const APP_VERSION = '106';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
