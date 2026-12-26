@@ -1743,7 +1743,6 @@ function speedSegments(f, scale, cap) {
 const SORT_KEY = 'carnet-de-vol.sort';
 let sortKey = 'date';
 let sortDir = 'desc';
-let timeEditId = null;
 let expandedFlightId = null;
 
 function loadSortPrefs() {
@@ -1845,113 +1844,64 @@ function renderList() {
     timesBox.className = 'fc-times';
     const timesGrid = document.createElement('div');
     timesGrid.className = 'fc-times-grid';
-    const addTimeRow = (lbl, dep, dur, arr, big) => {
+    const saveTimes = async () => {
+      f.timesManual = true;
+      try {
+        await dbPutMany([f]);
+        await reloadFlights();
+        renderList();
+        drawMap();
+        setStatus('Horaire corrigé.', 'success');
+      } catch (err) {
+        setStatus('Impossible d\'enregistrer : ' + err, 'error');
+      }
+    };
+    const makeTimeInput = (val, big, apply) => {
+      const input = document.createElement('input');
+      input.type = 'time';
+      input.step = 60;
+      input.className = 't' + (big ? ' big' : '');
+      input.title = 'Modifier (UTC)';
+      if (Number.isFinite(val)) input.value = fmtHM(val);
+      input.addEventListener('click', (e) => e.stopPropagation());
+      input.addEventListener('change', () => {
+        if (!input.value) return;
+        apply(input.value);
+        saveTimes();
+      });
+      return input;
+    };
+    const addTimeRow = (lbl, depEl, dur, arrEl, big) => {
       const l = document.createElement('span');
       l.className = 'rowlbl' + (big ? ' big' : '');
       l.textContent = lbl;
-      const d1 = document.createElement('span');
-      d1.className = 't' + (big ? ' big' : '');
-      d1.textContent = dep;
       const d2 = document.createElement('span');
       d2.className = 'd' + (big ? ' big' : '');
       d2.textContent = dur;
-      const d3 = document.createElement('span');
-      d3.className = 't' + (big ? ' big' : '');
-      d3.textContent = arr;
       timesGrid.appendChild(l);
-      timesGrid.appendChild(d1);
+      timesGrid.appendChild(depEl);
       timesGrid.appendChild(d2);
-      timesGrid.appendChild(d3);
+      timesGrid.appendChild(arrEl);
     };
-    addTimeRow('BLOC', fmtHM(t.blockOut), formatDuration(blockSec), fmtHM(t.blockIn), true);
-    addTimeRow(t.manual ? 'VOL ✓' : 'VOL', fmtHM(t.takeoff), formatDuration(airSec), fmtHM(t.landing), false);
-    timesBox.appendChild(timesGrid);
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'fc-times-edit-btn';
-    editBtn.textContent = '✏️';
-    editBtn.title = 'Corriger les horaires (UTC)';
-    editBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      timeEditId = timeEditId === f.id ? null : f.id;
-      renderList();
+    const blocDep = makeTimeInput(t.blockOut, true, (v) => {
+      f.blockOut = timeOnDate(f.date, v, 0);
     });
-    timesBox.appendChild(editBtn);
-    if (timeEditId === f.id) {
-      const editRow = document.createElement('div');
-      editRow.className = 'fc-times-form';
-      const fields = [
-        ['Bloc dép.', t.blockOut],
-        ['Décollage', t.takeoff],
-        ['Atterrissage', t.landing],
-        ['Bloc arr.', t.blockIn],
-      ];
-      const inputs = {};
-      for (const [label, val] of fields) {
-        const wrap = document.createElement('label');
-        wrap.className = 'fc-time-field';
-        const span = document.createElement('span');
-        span.textContent = label;
-        const input = document.createElement('input');
-        input.type = 'time';
-        input.step = 60;
-        input.value = Number.isFinite(val) ? fmtHM(val) : '';
-        inputs[label] = input;
-        wrap.appendChild(span);
-        wrap.appendChild(input);
-        editRow.appendChild(wrap);
-      }
-      const okBtn = document.createElement('button');
-      okBtn.type = 'button';
-      okBtn.textContent = 'Enregistrer';
-      okBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const off = (label) => (label === 'Atterrissage' || label === 'Bloc arr.' ? 1 : 0);
-        const parse = (label, base) => {
-          const v = inputs[label].value;
-          if (!v) return null;
-          const secs = timeOnDate(f.date, v, off(label));
-          return secs;
-        };
-        let blockOut = parse('Bloc dép.');
-        let takeoff = parse('Décollage');
-        let landing = parse('Atterrissage');
-        let blockIn = parse('Bloc arr.');
-        if (Number.isFinite(takeoff)) {
-          if (Number.isFinite(landing) && landing < takeoff) landing += 86400;
-          if (Number.isFinite(blockIn) && Number.isFinite(takeoff) && blockIn < takeoff) blockIn += 86400;
-        }
-        if (Number.isFinite(blockOut) && Number.isFinite(blockIn) && blockIn < blockOut) blockIn += 86400;
-        f.blockOut = blockOut;
-        f.takeoff = takeoff;
-        f.landing = landing;
-        f.blockIn = blockIn;
-        f.timesManual = true;
-        timeEditId = null;
-        try {
-          await dbPutMany([f]);
-          await reloadFlights();
-          renderList();
-          drawMap();
-          setStatus('Horaires corrigés.', 'success');
-        } catch (err) {
-          setStatus('Impossible d\'enregistrer : ' + err, 'error');
-        }
-      });
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.textContent = 'Annuler';
-      cancelBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        timeEditId = null;
-        renderList();
-      });
-      for (const el of editRow.querySelectorAll('input, button')) {
-        el.addEventListener('click', (ev) => ev.stopPropagation());
-      }
-      editRow.appendChild(okBtn);
-      editRow.appendChild(cancelBtn);
-      timesBox.appendChild(editRow);
+    const blocArr = makeTimeInput(t.blockIn, true, (v) => {
+      const secs = timeOnDate(f.date, v, 0);
+      f.blockIn = Number.isFinite(t.blockOut) && secs < t.blockOut ? secs + 86400 : secs;
+    });
+    const volDep = makeTimeInput(t.takeoff, false, (v) => {
+      f.takeoff = timeOnDate(f.date, v, 0);
+    });
+    const volArr = makeTimeInput(t.landing, false, (v) => {
+      const secs = timeOnDate(f.date, v, 0);
+      f.landing = Number.isFinite(t.takeoff) && secs < t.takeoff ? secs + 86400 : secs;
+    });
+    addTimeRow('BLOC', blocDep, formatDuration(blockSec), blocArr, true);
+    addTimeRow(t.manual ? 'VOL ✓' : 'VOL', volDep, formatDuration(airSec), volArr, false);
+    timesBox.appendChild(timesGrid);
+    if ([t.blockOut, t.takeoff, t.landing, t.blockIn].some(Number.isFinite)) {
+      chartBox.appendChild(timesBox);
     }
     if ([t.blockOut, t.takeoff, t.landing, t.blockIn].some(Number.isFinite)) {
       chartBox.appendChild(timesBox);
@@ -2996,7 +2946,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '108';
+const APP_VERSION = '109';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
