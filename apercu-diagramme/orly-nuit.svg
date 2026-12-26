@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+<rect width="1080" height="1350" fill="#0b1220"/>
+<line x1="0" y1="0" x2="0" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="108" y1="0" x2="108" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="216" y1="0" x2="216" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="324" y1="0" x2="324" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="432" y1="0" x2="432" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="540" y1="0" x2="540" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="648" y1="0" x2="648" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="756" y1="0" x2="756" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="864" y1="0" x2="864" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="972" y1="0" x2="972" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="1080" y1="0" x2="1080" y2="1350" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="0" x2="1080" y2="0" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="108" x2="1080" y2="108" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="216" x2="1080" y2="216" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="324" x2="1080" y2="324" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="432" x2="1080" y2="432" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="540" x2="1080" y2="540" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="648" x2="1080" y2="648" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="756" x2="1080" y2="756" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="864" x2="1080" y2="864" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="972" x2="1080" y2="972" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="1080" x2="1080" y2="1080" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="1188" x2="1080" y2="1188" stroke="#1c2740" stroke-width="1"/>
+<line x1="0" y1="1296" x2="1080" y2="1296" stroke="#1c2740" stroke-width="1"/>
+<text x="60" y="150" font-family="Menlo,Consolas,monospace" font-size="104" font-weight="bold" letter-spacing="14" fill="#f1f5f9">LFPO</text>
+<text x="62" y="215" font-family="Menlo,Consolas,monospace" font-size="40" letter-spacing="16" fill="#ff7a00">PARIS–ORLY</text>
+<text x="62" y="265" font-family="Menlo,Consolas,monospace" font-size="24" letter-spacing="3" fill="#8494ad">48.7233° N · 002.3794° E · ÉLÉV 291 FT · 3 PISTES</text>
+<line x1="60" y1="300" x2="1020" y2="300" stroke="#2a3a58" stroke-width="2"/>
+<line x1="542.6" y1="841.6" x2="607.4" y2="836.0" stroke="#c7d2e2" stroke-width="14" stroke-linecap="butt"/>
+<line x1="542.6" y1="841.6" x2="607.4" y2="836.0" stroke="#0b1220" stroke-width="2" stroke-dasharray="14 12"/>
+<text x="536.6" y="846.9" font-family="Menlo,Consolas,monospace" font-size="34" font-weight="bold" fill="#8494ad" text-anchor="middle" dominant-baseline="middle">08</text>
+<text x="613.4" y="830.7" font-family="Menlo,Consolas,monospace" font-size="34" font-weight="bold" fill="#8494ad" text-anchor="middle" dominant-baseline="middle">26</text>
+<line x1="561.5" y1="793.0" x2="624.9" y2="750.2" stroke="#ff7a00" stroke-opacity="0.18" stroke-width="26" stroke-linecap="round"/>
+<line x1="561.5" y1="793.0" x2="624.9" y2="750.2" stroke="#ff7a00" stroke-width="14" stroke-linecap="butt"/>
+<line x1="561.5" y1="793.0" x2="624.9" y2="750.2" stroke="#0b1220" stroke-width="2" stroke-dasharray="14 12"/>
+<text x="558.8" y="800.5" font-family="Menlo,Consolas,monospace" font-size="34" font-weight="bold" fill="#ff7a00" text-anchor="middle" dominant-baseline="middle">06</text>
+<text x="627.6" y="742.7" font-family="Menlo,Consolas,monospace" font-size="34" font-weight="bold" fill="#ff7a00" text-anchor="middle" dominant-baseline="middle">24</text>
+<line x1="475.9" y1="744.8" x2="506.1" y2="708.8" stroke="#c7d2e2" stroke-width="14" stroke-linecap="butt"/>
+<line x1="475.9" y1="744.8" x2="506.1" y2="708.8" stroke="#0b1220" stroke-width="2" stroke-dasharray="14 12"/>
+<text x="475.4" y="752.8" font-family="Menlo,Consolas,monospace" font-size="34" font-weight="bold" fill="#8494ad" text-anchor="middle" dominant-baseline="middle">04</text>
+<text x="506.6" y="700.8" font-family="Menlo,Consolas,monospace" font-size="34" font-weight="bold" fill="#8494ad" text-anchor="middle" dominant-baseline="middle">22</text>
+<rect x="640" y="1010" width="330" height="56" rx="28" fill="#ff7a00" fill-opacity="0.14" stroke="#ff7a00" stroke-width="1.5"/>
+<text x="664" y="1047" font-family="Menlo,Consolas,monospace" font-size="26" fill="#ff7a00">● 24 — 12 vols ce mois</text>
+<circle cx="920" cy="520" r="58" fill="none" stroke="#8494ad" stroke-width="1.5" stroke-dasharray="4 6"/>
+<path d="M 920 470 L 908 526 L 920 516 L 932 526 Z" fill="#ff7a00"/>
+<text x="920" y="448" font-family="Menlo,Consolas,monospace" font-size="26" fill="#8494ad" text-anchor="middle">N</text>
+<line x1="90" y1="1150" x2="230" y2="1150" stroke="#8494ad" stroke-width="3"/>
+<line x1="90" y1="1142" x2="90" y2="1158" stroke="#8494ad" stroke-width="3"/>
+<line x1="230" y1="1142" x2="230" y2="1158" stroke="#8494ad" stroke-width="3"/>
+<text x="248" y="1158" font-family="Menlo,Consolas,monospace" font-size="22" fill="#8494ad">1 KM</text>
+<line x1="60" y1="1230" x2="1020" y2="1230" stroke="#2a3a58" stroke-width="2"/>
+<text x="60" y="1278" font-family="Menlo,Consolas,monospace" font-size="24" letter-spacing="4" fill="#8494ad">CARNET DE VOL · APERÇU · MAQUETTE NON CONTRACTUELLE</text>
+<text x="1020" y="1278" font-family="Menlo,Consolas,monospace" font-size="24" letter-spacing="4" fill="#ff7a00" text-anchor="end">ORY / LFPO</text>
+</svg>
