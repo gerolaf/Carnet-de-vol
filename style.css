@@ -289,30 +289,53 @@ details[open] summary { margin-bottom: 0.5rem; }
 }
 
 .fc-times {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
   padding: 0.3rem 0.2rem 0.45rem;
   border-bottom: 1px dashed var(--border);
   margin-bottom: 0.35rem;
 }
 
-.fc-bloc {
-  display: flex;
+.fc-times-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 2.9rem 1fr 1.2fr 1fr;
+  row-gap: 0.12rem;
   align-items: baseline;
-  gap: 0.45rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.fc-bloc .lbl {
+.fc-times-grid .rowlbl {
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
 
-.fc-bloc .tt {
-  flex: 1;
-  font-size: 1.28rem;
-  font-weight: 800;
+.fc-times-grid .rowlbl.big {
+  font-size: 0.7rem;
+}
+
+.fc-times-grid .t {
+  font-size: 0.92rem;
   color: var(--text);
-  font-variant-numeric: tabular-nums;
+}
+
+.fc-times-grid .t.big {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.fc-times-grid .d {
+  text-align: center;
+  font-size: 0.82rem;
+  color: #2563eb;
+}
+
+.fc-times-grid .d.big {
+  font-size: 1.08rem;
+  font-weight: 700;
 }
 
 .fc-times-edit-btn {
@@ -325,13 +348,6 @@ details[open] summary { margin-bottom: 0.5rem; }
 }
 
 .fc-times-edit-btn:hover { background: var(--border); }
-
-.fc-air {
-  font-size: 0.76rem;
-  color: var(--muted);
-  margin-top: 0.1rem;
-  font-variant-numeric: tabular-nums;
-}
 
 .fc-times-form {
   display: grid;

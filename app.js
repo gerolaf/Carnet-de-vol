@@ -1744,6 +1744,7 @@ const SORT_KEY = 'carnet-de-vol.sort';
 let sortKey = 'date';
 let sortDir = 'desc';
 let timeEditId = null;
+let expandedFlightId = null;
 
 function loadSortPrefs() {
   try {
@@ -1842,16 +1843,29 @@ function renderList() {
     const blockSec = effectiveBlockSeconds(f);
     const timesBox = document.createElement('div');
     timesBox.className = 'fc-times';
-    const blocLine = document.createElement('div');
-    blocLine.className = 'fc-bloc';
-    const blocLbl = document.createElement('span');
-    blocLbl.className = 'lbl';
-    blocLbl.textContent = 'BLOC';
-    const blocVal = document.createElement('span');
-    blocVal.className = 'tt';
-    blocVal.textContent = fmtHM(t.blockOut) + ' → ' + fmtHM(t.blockIn) + ' · ' + formatDuration(blockSec);
-    blocLine.appendChild(blocLbl);
-    blocLine.appendChild(blocVal);
+    const timesGrid = document.createElement('div');
+    timesGrid.className = 'fc-times-grid';
+    const addTimeRow = (lbl, dep, dur, arr, big) => {
+      const l = document.createElement('span');
+      l.className = 'rowlbl' + (big ? ' big' : '');
+      l.textContent = lbl;
+      const d1 = document.createElement('span');
+      d1.className = 't' + (big ? ' big' : '');
+      d1.textContent = dep;
+      const d2 = document.createElement('span');
+      d2.className = 'd' + (big ? ' big' : '');
+      d2.textContent = dur;
+      const d3 = document.createElement('span');
+      d3.className = 't' + (big ? ' big' : '');
+      d3.textContent = arr;
+      timesGrid.appendChild(l);
+      timesGrid.appendChild(d1);
+      timesGrid.appendChild(d2);
+      timesGrid.appendChild(d3);
+    };
+    addTimeRow('BLOC', fmtHM(t.blockOut), formatDuration(blockSec), fmtHM(t.blockIn), true);
+    addTimeRow(t.manual ? 'VOL ✓' : 'VOL', fmtHM(t.takeoff), formatDuration(airSec), fmtHM(t.landing), false);
+    timesBox.appendChild(timesGrid);
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'fc-times-edit-btn';
@@ -1862,13 +1876,7 @@ function renderList() {
       timeEditId = timeEditId === f.id ? null : f.id;
       renderList();
     });
-    blocLine.appendChild(editBtn);
-    timesBox.appendChild(blocLine);
-    const airLine = document.createElement('div');
-    airLine.className = 'fc-air';
-    airLine.textContent = 'VOL ' + fmtHM(t.takeoff) + ' → ' + fmtHM(t.landing) + ' · '
-      + formatDuration(airSec) + (t.manual ? ' · corrigé' : '');
-    timesBox.appendChild(airLine);
+    timesBox.appendChild(editBtn);
     if (timeEditId === f.id) {
       const editRow = document.createElement('div');
       editRow.className = 'fc-times-form';
@@ -1953,8 +1961,14 @@ function renderList() {
     li.addEventListener('click', () => {
       const hidden = chartBox.classList.toggle('hidden');
       li.classList.toggle('expanded', !hidden);
+      expandedFlightId = hidden ? null : f.id;
       if (!hidden) requestAnimationFrame(() => drawFlightChart(f, chartCanvas, 230));
     });
+    if (f.id === expandedFlightId) {
+      chartBox.classList.remove('hidden');
+      li.classList.add('expanded');
+      requestAnimationFrame(() => drawFlightChart(f, chartCanvas, 230));
+    }
 
     const stats = airStats(f);
     const [yy, mm, dd] = (f.date || '').split('-');
@@ -2982,7 +2996,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '107';
+const APP_VERSION = '108';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
