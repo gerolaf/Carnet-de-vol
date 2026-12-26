@@ -2409,12 +2409,20 @@ const ICAO_COUNTRY = {
   EE: 'Estonie', EV: 'Lettonie', EY: 'Lituanie', EP: 'Pologne',
   EG: 'Royaume-Uni', EI: 'Irlande',
   GM: 'Maroc', DA: 'Algérie', DT: 'Tunisie', HE: 'Égypte', GV: 'Cap-Vert',
+  OE: 'Arabie saoudite', OL: 'Liban', OM: 'Émirats arabes unis', OO: 'Oman',
+  OT: 'Qatar', OB: 'Bahreïn', OK: 'Koweït', OJ: 'Jordanie', LW: 'Macédoine du Nord',
   K: 'États-Unis', C: 'Canada',
+};
+
+const ICAO_COUNTRY3 = {
+  LYPG: 'Monténégro', LYTV: 'Monténégro', LYPO: 'Monténégro',
+  BKPR: 'Kosovo',
 };
 
 function icaoCountry(icao) {
   const code = (icao || '').toUpperCase();
   if (code.length < 1) return null;
+  if (ICAO_COUNTRY3[code]) return ICAO_COUNTRY3[code];
   return ICAO_COUNTRY[code.slice(0, 2)] || ICAO_COUNTRY[code.slice(0, 1)] || null;
 }
 
@@ -2779,7 +2787,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '104';
+const APP_VERSION = '105';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
