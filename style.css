@@ -287,6 +287,91 @@ details[open] summary { margin-bottom: 0.5rem; }
   border: 1px solid #fdba74;
   border-radius: 6px;
 }
+
+.fc-times {
+  padding: 0.3rem 0.2rem 0.45rem;
+  border-bottom: 1px dashed var(--border);
+  margin-bottom: 0.35rem;
+}
+
+.fc-bloc {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.fc-bloc .lbl {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.fc-bloc .tt {
+  flex: 1;
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-times-edit-btn {
+  border: none;
+  background: none;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  border-radius: 6px;
+}
+
+.fc-times-edit-btn:hover { background: var(--border); }
+
+.fc-air {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 0.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-times-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem 0.5rem;
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+}
+
+.fc-time-field {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.fc-time-field input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.25rem;
+}
+
+.fc-times-form button {
+  grid-column: auto;
+  font-size: 0.72rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  cursor: pointer;
+}
+
+.fc-times-form button:first-of-type {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
 .fc-rwy {
   font-size: 0.68rem;
   color: var(--muted);

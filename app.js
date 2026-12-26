@@ -960,6 +960,7 @@ function utcDayStart(dateStr) {
 async function saveLegAsFlight(leg, meta) {
   const startPt = leg.points[0];
   const endPt = leg.points[leg.points.length - 1];
+  const airPts = leg.points.filter((p) => Number.isFinite(p[3]) && p[3] > 150);
   const routeOrigin = { icao: meta.depIcao, iata: (meta.depIata || '').length === 3 ? meta.depIata : toIataOrIcao(meta.depIcao), lat: meta.originLat, lon: meta.originLon };
   const routeDest = { icao: meta.arrIcao, iata: (meta.arrIata || '').length === 3 ? meta.arrIata : toIataOrIcao(meta.arrIcao), lat: meta.destLat, lon: meta.destLon };
   let origin;
@@ -985,6 +986,10 @@ async function saveLegAsFlight(leg, meta) {
     destination: { icao: destination.icao || '', iata: destination.iata || '', lat: destination.lat, lon: destination.lon },
     firstSeen: Math.round(leg.start),
     lastSeen: Math.round(leg.end),
+    blockOut: Math.round(startPt.t),
+    takeoff: Math.round((airPts[0] || startPt).t),
+    landing: Math.round((airPts[airPts.length - 1] || endPt).t),
+    blockIn: Math.round(endPt.t),
     path: leg.points.map((p) => [Math.round(p.t), p.lat, p.lon, p.alt, 0, false]),
     rwyDep: meta.rwyDep || null,
     rwyArr: meta.rwyArr || null,
@@ -1738,6 +1743,7 @@ function speedSegments(f, scale, cap) {
 const SORT_KEY = 'carnet-de-vol.sort';
 let sortKey = 'date';
 let sortDir = 'desc';
+let timeEditId = null;
 
 function loadSortPrefs() {
   try {
@@ -1830,6 +1836,118 @@ function renderList() {
       }
     }
     const chartCanvas = document.createElement('canvas');
+
+    const t = flightTimes(f);
+    const airSec = effectiveAirSeconds(f);
+    const blockSec = effectiveBlockSeconds(f);
+    const timesBox = document.createElement('div');
+    timesBox.className = 'fc-times';
+    const blocLine = document.createElement('div');
+    blocLine.className = 'fc-bloc';
+    const blocLbl = document.createElement('span');
+    blocLbl.className = 'lbl';
+    blocLbl.textContent = 'BLOC';
+    const blocVal = document.createElement('span');
+    blocVal.className = 'tt';
+    blocVal.textContent = fmtHM(t.blockOut) + ' → ' + fmtHM(t.blockIn) + ' · ' + formatDuration(blockSec);
+    blocLine.appendChild(blocLbl);
+    blocLine.appendChild(blocVal);
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'fc-times-edit-btn';
+    editBtn.textContent = '✏️';
+    editBtn.title = 'Corriger les horaires (UTC)';
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      timeEditId = timeEditId === f.id ? null : f.id;
+      renderList();
+    });
+    blocLine.appendChild(editBtn);
+    timesBox.appendChild(blocLine);
+    const airLine = document.createElement('div');
+    airLine.className = 'fc-air';
+    airLine.textContent = 'VOL ' + fmtHM(t.takeoff) + ' → ' + fmtHM(t.landing) + ' · '
+      + formatDuration(airSec) + (t.manual ? ' · corrigé' : '');
+    timesBox.appendChild(airLine);
+    if (timeEditId === f.id) {
+      const editRow = document.createElement('div');
+      editRow.className = 'fc-times-form';
+      const fields = [
+        ['Bloc dép.', t.blockOut],
+        ['Décollage', t.takeoff],
+        ['Atterrissage', t.landing],
+        ['Bloc arr.', t.blockIn],
+      ];
+      const inputs = {};
+      for (const [label, val] of fields) {
+        const wrap = document.createElement('label');
+        wrap.className = 'fc-time-field';
+        const span = document.createElement('span');
+        span.textContent = label;
+        const input = document.createElement('input');
+        input.type = 'time';
+        input.step = 60;
+        input.value = Number.isFinite(val) ? fmtHM(val) : '';
+        inputs[label] = input;
+        wrap.appendChild(span);
+        wrap.appendChild(input);
+        editRow.appendChild(wrap);
+      }
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.textContent = 'Enregistrer';
+      okBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const off = (label) => (label === 'Atterrissage' || label === 'Bloc arr.' ? 1 : 0);
+        const parse = (label, base) => {
+          const v = inputs[label].value;
+          if (!v) return null;
+          const secs = timeOnDate(f.date, v, off(label));
+          return secs;
+        };
+        let blockOut = parse('Bloc dép.');
+        let takeoff = parse('Décollage');
+        let landing = parse('Atterrissage');
+        let blockIn = parse('Bloc arr.');
+        if (Number.isFinite(takeoff)) {
+          if (Number.isFinite(landing) && landing < takeoff) landing += 86400;
+          if (Number.isFinite(blockIn) && Number.isFinite(takeoff) && blockIn < takeoff) blockIn += 86400;
+        }
+        if (Number.isFinite(blockOut) && Number.isFinite(blockIn) && blockIn < blockOut) blockIn += 86400;
+        f.blockOut = blockOut;
+        f.takeoff = takeoff;
+        f.landing = landing;
+        f.blockIn = blockIn;
+        f.timesManual = true;
+        timeEditId = null;
+        try {
+          await dbPutMany([f]);
+          await reloadFlights();
+          renderList();
+          drawMap();
+          setStatus('Horaires corrigés.', 'success');
+        } catch (err) {
+          setStatus('Impossible d\'enregistrer : ' + err, 'error');
+        }
+      });
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = 'Annuler';
+      cancelBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        timeEditId = null;
+        renderList();
+      });
+      for (const el of editRow.querySelectorAll('input, button')) {
+        el.addEventListener('click', (ev) => ev.stopPropagation());
+      }
+      editRow.appendChild(okBtn);
+      editRow.appendChild(cancelBtn);
+      timesBox.appendChild(editRow);
+    }
+    if ([t.blockOut, t.takeoff, t.landing, t.blockIn].some(Number.isFinite)) {
+      chartBox.appendChild(timesBox);
+    }
     chartBox.appendChild(chartCanvas);
 
     li.addEventListener('click', () => {
@@ -2049,10 +2167,56 @@ function airPath(flight) {
   return air.length >= 2 ? air : pts;
 }
 
+function flightTimes(f) {
+  return {
+    blockOut: Number.isFinite(f.blockOut) ? f.blockOut : (Number.isFinite(f.firstSeen) ? f.firstSeen : null),
+    takeoff: Number.isFinite(f.takeoff) ? f.takeoff : (Number.isFinite(f.firstSeen) ? f.firstSeen : null),
+    landing: Number.isFinite(f.landing) ? f.landing : (Number.isFinite(f.lastSeen) ? f.lastSeen : null),
+    blockIn: Number.isFinite(f.blockIn) ? f.blockIn : (Number.isFinite(f.lastSeen) ? f.lastSeen : null),
+    manual: !!f.timesManual,
+  };
+}
+
+function effectiveAirSeconds(f) {
+  if (f.timesManual && Number.isFinite(f.landing) && Number.isFinite(f.takeoff) && f.landing > f.takeoff) {
+    return f.landing - f.takeoff;
+  }
+  const pts = airPath(f);
+  return pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0;
+}
+
+function effectiveBlockSeconds(f) {
+  const t = flightTimes(f);
+  if (Number.isFinite(t.blockIn) && Number.isFinite(t.blockOut) && t.blockIn > t.blockOut) {
+    return t.blockIn - t.blockOut;
+  }
+  return effectiveAirSeconds(f);
+}
+
+function timeOnDate(dateStr, hhmm, dayOffset) {
+  const [y, m, d] = (dateStr || '').split('-').map(Number);
+  const [hh, mi] = (hhmm || '').split(':').map(Number);
+  if (!y || !m || !d || !Number.isFinite(hh) || !Number.isFinite(mi)) return null;
+  return Date.UTC(y, m - 1, d + (dayOffset || 0)) / 1000 + hh * 3600 + mi * 60;
+}
+
+function fmtHM(unixSeconds) {
+  if (!Number.isFinite(unixSeconds)) return '?';
+  return new Date(unixSeconds * 1000).toISOString().slice(11, 16);
+}
+
+function dayOffsetOf(dateStr, unixSeconds) {
+  if (!Number.isFinite(unixSeconds) || !dateStr) return 0;
+  const iso = new Date(unixSeconds * 1000).toISOString().slice(0, 10);
+  const [y1, m1, d1] = dateStr.split('-').map(Number);
+  const [y2, m2, d2] = iso.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
 function airStats(flight) {
   const pts = airPath(flight);
   const nm = distanceNm(pts.map((p) => [p[1], p[2]]));
-  const seconds = pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0;
+  const seconds = effectiveAirSeconds(flight);
   const kt = seconds > 60 ? Math.round(nm / (seconds / 3600)) : null;
   return { nm, seconds, kt };
 }
@@ -2818,7 +2982,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '106';
+const APP_VERSION = '107';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
