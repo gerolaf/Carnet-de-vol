@@ -167,7 +167,8 @@ const els = {
   statAeroports: document.getElementById('stat-aeroports'),
   statPays: document.getElementById('stat-pays'),
   statDetail: document.getElementById('stats-detail'),
-  filterQuick: document.getElementById('filter-quick'),
+  filterMonth: document.getElementById('filter-month'),
+  filterYear: document.getElementById('filter-year'),
   filterComplete: document.getElementById('filter-complete'),
   showAllBtn: document.getElementById('show-all-btn'),
   sortKey: document.getElementById('sort-key'),
@@ -2295,55 +2296,44 @@ function renderStatsDetail() {
   }
 }
 
-const QUICK_MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-
-function populateQuickPeriods() {
-  if (!els.filterQuick) return;
+function populateQuickYears() {
+  if (!els.filterYear) return;
   const years = new Set();
-  const months = new Set();
   for (const f of flights) {
-    if (!f.date || f.date.length < 7) continue;
-    years.add(f.date.slice(0, 4));
-    months.add(f.date.slice(0, 7));
+    if (f.date && f.date.length >= 4) years.add(f.date.slice(0, 4));
   }
-  const current = els.filterQuick.value;
-  els.filterQuick.innerHTML = '';
-  const custom = document.createElement('option');
-  custom.value = '';
-  custom.textContent = 'Personnalisé…';
-  els.filterQuick.appendChild(custom);
-  const yearGroup = document.createElement('optgroup');
-  yearGroup.label = 'Années';
+  const current = els.filterYear.value;
+  els.filterYear.innerHTML = '';
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = 'Toutes';
+  els.filterYear.appendChild(all);
   for (const y of [...years].sort().reverse()) {
     const o = document.createElement('option');
-    o.value = 'y:' + y;
-    o.textContent = 'Toute l\u2019année ' + y;
-    yearGroup.appendChild(o);
+    o.value = y;
+    o.textContent = y;
+    els.filterYear.appendChild(o);
   }
-  if (years.size) els.filterQuick.appendChild(yearGroup);
-  const monthGroup = document.createElement('optgroup');
-  monthGroup.label = 'Mois';
-  for (const m of [...months].sort().reverse()) {
-    const o = document.createElement('option');
-    o.value = 'm:' + m;
-    o.textContent = QUICK_MONTHS[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
-    monthGroup.appendChild(o);
-  }
-  if (months.size) els.filterQuick.appendChild(monthGroup);
-  if ([...els.filterQuick.options].some((o) => o.value === current)) els.filterQuick.value = current;
+  if ([...els.filterYear.options].some((o) => o.value === current)) els.filterYear.value = current;
 }
 
-function quickPeriodDates(value) {
-  if (!value) return null;
-  const [kind, key] = value.split(':');
-  if (kind === 'y' && /^\d{4}$/.test(key)) return { from: key + '-01-01', to: key + '-12-31' };
-  if (kind === 'm' && /^\d{4}-\d{2}$/.test(key)) {
-    const y = Number(key.slice(0, 4));
-    const m = Number(key.slice(5, 7));
-    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    return { from: key + '-01', to: key + '-' + String(last).padStart(2, '0') };
+function periodRange(year, month) {
+  if (!/^\d{4}$/.test(year || '')) return null;
+  if (!month) return { from: year + '-01-01', to: year + '-12-31' };
+  const last = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+  return { from: year + '-' + month + '-01', to: year + '-' + month + '-' + String(last).padStart(2, '0') };
+}
+
+function latestYearForMonth(month) {
+  let best = null;
+  for (const f of flights) {
+    if (!f.date || f.date.length < 7) continue;
+    if (f.date.slice(5, 7) === month) {
+      const y = f.date.slice(0, 4);
+      if (!best || y > best) best = y;
+    }
   }
-  return null;
+  return best;
 }
 
 function refreshStats() {
@@ -2789,7 +2779,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '103';
+const APP_VERSION = '104';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2818,7 +2808,7 @@ function init() {
   if (els.filtersToggle) {
     els.filtersToggle.addEventListener('click', () => {
       const open = document.getElementById('filters-panel').classList.toggle('hidden') === false;
-      if (open) populateQuickPeriods();
+      if (open) populateQuickYears();
       els.filtersToggle.classList.toggle('active', open);
       document.getElementById('dl-panel').classList.add('hidden');
       els.dlToggle.classList.remove('active');
@@ -2852,7 +2842,8 @@ function init() {
   for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType, els.filterComplete, els.filterRwyDep, els.filterRwyArr]) {
     input.addEventListener('change', () => {
       if (input === els.filterDateFrom || input === els.filterDateTo) {
-        if (els.filterQuick) els.filterQuick.value = '';
+        if (els.filterMonth) els.filterMonth.value = '';
+        if (els.filterYear) els.filterYear.value = '';
       }
       if (input === els.filterFrom || input === els.filterTo) populateRunwayFilters();
       updateCompleteButton();
@@ -2861,16 +2852,40 @@ function init() {
       refreshStats();
     });
   }
-  if (els.filterQuick) {
-    els.filterQuick.addEventListener('change', () => {
-      const range = quickPeriodDates(els.filterQuick.value);
-      if (range) {
+  if (els.filterMonth) {
+    els.filterMonth.addEventListener('change', () => {
+      const month = els.filterMonth.value;
+      if (!month) return;
+      let year = els.filterYear.value;
+      if (!year) {
+        year = latestYearForMonth(month);
+        if (!year) return;
+        els.filterYear.value = year;
+      }
+      const range = periodRange(year, month);
+      if (!range) return;
+      els.filterDateFrom.value = range.from;
+      els.filterDateTo.value = range.to;
+      renderList();
+      drawMap();
+      refreshStats();
+    });
+  }
+  if (els.filterYear) {
+    els.filterYear.addEventListener('change', () => {
+      const year = els.filterYear.value;
+      els.filterMonth.value = '';
+      const range = periodRange(year, '');
+      if (!range) {
+        els.filterDateFrom.value = '';
+        els.filterDateTo.value = '';
+      } else {
         els.filterDateFrom.value = range.from;
         els.filterDateTo.value = range.to;
-        renderList();
-        drawMap();
-        refreshStats();
       }
+      renderList();
+      drawMap();
+      refreshStats();
     });
   }
   els.completeBtn.addEventListener('click', () => {
@@ -2927,7 +2942,8 @@ function init() {
     els.filterComplete.checked = false;
     els.filterRwyDep.value = '';
     els.filterRwyArr.value = '';
-    if (els.filterQuick) els.filterQuick.value = '';
+    if (els.filterMonth) els.filterMonth.value = '';
+    if (els.filterYear) els.filterYear.value = '';
     populateRunwayFilters();
     updateCompleteButton();
     renderList();

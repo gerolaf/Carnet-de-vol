@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=103">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=103">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=104">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=104">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=103">
+  <link rel="stylesheet" href="style.css?v=104">
 </head>
 <body>
   <header>
@@ -90,16 +90,36 @@
       </div>
       <div class="filter-row">
         <div class="filter-field">
-          <label for="filter-quick">Période</label>
-          <select id="filter-quick"><option value="">Personnalisé…</option></select>
-        </div>
-        <div class="filter-field">
           <label for="filter-date-from">Du</label>
           <input type="date" id="filter-date-from">
         </div>
         <div class="filter-field">
           <label for="filter-date-to">Au</label>
           <input type="date" id="filter-date-to">
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="filter-month">Mois</label>
+          <select id="filter-month">
+            <option value="">Tous</option>
+            <option value="01">janvier</option>
+            <option value="02">février</option>
+            <option value="03">mars</option>
+            <option value="04">avril</option>
+            <option value="05">mai</option>
+            <option value="06">juin</option>
+            <option value="07">juillet</option>
+            <option value="08">août</option>
+            <option value="09">septembre</option>
+            <option value="10">octobre</option>
+            <option value="11">novembre</option>
+            <option value="12">décembre</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filter-year">Année</label>
+          <select id="filter-year"><option value="">Toutes</option></select>
         </div>
       </div>
       <div class="filter-row">
@@ -253,6 +273,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=103"></script>
+  <script src="app.js?v=104"></script>
 </body>
 </html>
