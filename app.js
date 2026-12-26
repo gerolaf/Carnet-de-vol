@@ -2177,7 +2177,7 @@ function statsRunwayEntries(role) {
   if (!label) return { withRwy: [], unknown: 0 };
   const counts = new Map();
   let unknown = 0;
-  for (const f of flights) {
+  for (const f of visibleFlights()) {
     const place = role === 'dep' ? f.origin : f.destination;
     if (!place || airportLabel(place) !== label) continue;
     const rwy = role === 'dep' ? f.rwyDep : f.rwyArr;
@@ -2238,6 +2238,12 @@ function pieLegend(target, entries, total) {
   });
 }
 
+function refreshStats() {
+  if (!document.getElementById('stats-panel').classList.contains('hidden')) {
+    requestAnimationFrame(renderStats);
+  }
+}
+
 function renderStats() {
   const c = statsCounters();
   els.statAvions.textContent = c.avions;
@@ -2284,7 +2290,7 @@ function renderStats() {
 
 function topRoutes(n) {
   const counts = new Map();
-  for (const f of flights) {
+  for (const f of visibleFlights()) {
     const o = f.origin ? airportLabel(f.origin) : '';
     const d = f.destination ? airportLabel(f.destination) : '';
     if (!o || !d || o === '?' || d === '?' || o === d) continue;
@@ -2318,7 +2324,7 @@ function statsCounters() {
   const routes = new Set();
   const aeroports = new Set();
   const pays = new Set();
-  for (const f of flights) {
+  for (const f of visibleFlights()) {
     if (f.registration) avions.add(f.registration.toUpperCase());
     const o = f.origin ? airportLabel(f.origin) : '';
     const d = f.destination ? airportLabel(f.destination) : '';
@@ -2674,7 +2680,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '100';
+const APP_VERSION = '101';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2732,6 +2738,7 @@ function init() {
       updateCompleteButton();
       renderList();
       drawMap();
+      refreshStats();
     });
   }
   els.completeBtn.addEventListener('click', () => {
@@ -2740,6 +2747,7 @@ function init() {
     updateCompleteButton();
     renderList();
     drawMap();
+    refreshStats();
   });
   els.sortKey.addEventListener('change', () => {
     sortKey = els.sortKey.value;
@@ -2774,6 +2782,7 @@ function init() {
     updateShowAllButton();
     renderList();
     drawMap();
+    refreshStats();
   });
   els.filterReset.addEventListener('click', () => {
     els.filterFrom.value = '';
@@ -2790,6 +2799,7 @@ function init() {
     updateCompleteButton();
     renderList();
     drawMap();
+    refreshStats();
   });
   document.getElementById('chooser-cancel').addEventListener('click', () => {
     els.chooserOverlay.classList.add('hidden');
