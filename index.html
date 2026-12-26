@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=97">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=97">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=98">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=98">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=97">
+  <link rel="stylesheet" href="style.css?v=98">
 </head>
 <body>
   <header>
@@ -24,6 +24,7 @@
   <div id="tool-bar">
     <button id="dl-toggle" type="button" class="tool-btn" title="Télécharger une trace">⬇️</button>
     <button id="filters-toggle" type="button" class="tool-btn" title="Filtres">⚙️</button>
+    <button id="stats-toggle" type="button" class="tool-btn" title="Statistiques">📊</button>
     <div id="status" role="status"></div>
   </div>
 
@@ -122,6 +123,34 @@
     </section>
   </section>
 
+  <section id="stats-panel" class="tool-panel hidden">
+    <section class="filters">
+      <h2>Statistiques</h2>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="stats-airport">Aéroport</label>
+          <select id="stats-airport"></select>
+        </div>
+      </div>
+      <div class="stats-charts">
+        <div class="stats-block">
+          <h3>Pistes au décollage</h3>
+          <canvas id="stats-chart-dep"></canvas>
+          <ul class="pie-legend" id="stats-legend-dep"></ul>
+          <p class="stats-none hidden" id="stats-dep-none">Aucune piste enregistrée pour cet aéroport.</p>
+        </div>
+        <div class="stats-block">
+          <h3>Pistes à l'atterrissage</h3>
+          <canvas id="stats-chart-arr"></canvas>
+          <ul class="pie-legend" id="stats-legend-arr"></ul>
+          <p class="stats-none hidden" id="stats-arr-none">Aucune piste enregistrée pour cet aéroport.</p>
+        </div>
+      </div>
+      <h3>Routes les plus fréquentées</h3>
+      <ol id="stats-routes"></ol>
+    </section>
+  </section>
+
   <main>
     <aside>
       <section class="flights">
@@ -211,6 +240,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=97"></script>
+  <script src="app.js?v=98"></script>
 </body>
 </html>

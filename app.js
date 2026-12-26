@@ -153,6 +153,15 @@ const els = {
   rwyDep: document.getElementById('rwy-dep'),
   rwyArr: document.getElementById('rwy-arr'),
   completeBtn: document.getElementById('complete-btn'),
+  statsToggle: document.getElementById('stats-toggle'),
+  statsAirport: document.getElementById('stats-airport'),
+  statsChartDep: document.getElementById('stats-chart-dep'),
+  statsChartArr: document.getElementById('stats-chart-arr'),
+  statsLegendDep: document.getElementById('stats-legend-dep'),
+  statsLegendArr: document.getElementById('stats-legend-arr'),
+  statsDepNone: document.getElementById('stats-dep-none'),
+  statsArrNone: document.getElementById('stats-arr-none'),
+  statsRoutes: document.getElementById('stats-routes'),
   filterComplete: document.getElementById('filter-complete'),
   showAllBtn: document.getElementById('show-all-btn'),
   sortKey: document.getElementById('sort-key'),
@@ -2156,6 +2165,136 @@ function populateFilterSelects() {
   }
 }
 
+const STATS_COLORS = ['#2563eb', '#f97316', '#16a34a', '#dc2626', '#9333ea', '#0891b2', '#ca8a04', '#475569'];
+const STATS_UNKNOWN = '#cbd5e1';
+
+function statsRunwayEntries(role) {
+  const label = els.statsAirport.value;
+  if (!label) return { withRwy: [], unknown: 0 };
+  const counts = new Map();
+  let unknown = 0;
+  for (const f of flights) {
+    const place = role === 'dep' ? f.origin : f.destination;
+    if (!place || airportLabel(place) !== label) continue;
+    const rwy = role === 'dep' ? f.rwyDep : f.rwyArr;
+    if (rwy) counts.set(String(rwy).toUpperCase(), (counts.get(String(rwy).toUpperCase()) || 0) + 1);
+    else unknown += 1;
+  }
+  const withRwy = [...counts.entries()]
+    .map(([rwy, value]) => ({ label: rwy, value }))
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+  return { withRwy, unknown };
+}
+
+function drawPie(canvas, entries) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(150, (canvas.parentElement.clientWidth || 280) - 4);
+  const h = 150;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const total = entries.reduce((s, e) => s + e.value, 0);
+  if (!total) return;
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = Math.min(cx, cy) - 4;
+  let angle = -Math.PI / 2;
+  entries.forEach((e, i) => {
+    const slice = (e.value / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, angle, angle + slice);
+    ctx.closePath();
+    ctx.fillStyle = e.color || STATS_COLORS[i % STATS_COLORS.length];
+    ctx.fill();
+    angle += slice;
+  });
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+}
+
+function pieLegend(target, entries, total) {
+  target.innerHTML = '';
+  entries.forEach((e, i) => {
+    const li = document.createElement('li');
+    const swatch = document.createElement('span');
+    swatch.className = 'pie-swatch';
+    swatch.style.background = e.color || STATS_COLORS[i % STATS_COLORS.length];
+    li.appendChild(swatch);
+    li.appendChild(document.createTextNode(
+      e.label + ' · ' + e.value + ' (' + Math.round(100 * e.value / total) + ' %)'
+    ));
+    target.appendChild(li);
+  });
+}
+
+function renderStats() {
+  const dep = statsRunwayEntries('dep');
+  const arr = statsRunwayEntries('arr');
+  const depEntries = dep.withRwy.slice();
+  if (dep.unknown) depEntries.push({ label: 'non renseignée', value: dep.unknown, color: STATS_UNKNOWN });
+  const arrEntries = arr.withRwy.slice();
+  if (arr.unknown) arrEntries.push({ label: 'non renseignée', value: arr.unknown, color: STATS_UNKNOWN });
+  els.statsChartDep.classList.toggle('hidden', !depEntries.length);
+  els.statsChartArr.classList.toggle('hidden', !arrEntries.length);
+  els.statsDepNone.classList.toggle('hidden', !!depEntries.length);
+  els.statsArrNone.classList.toggle('hidden', !!arrEntries.length);
+  const depTotal = depEntries.reduce((s, e) => s + e.value, 0);
+  const arrTotal = arrEntries.reduce((s, e) => s + e.value, 0);
+  if (depEntries.length) {
+    drawPie(els.statsChartDep, depEntries);
+    pieLegend(els.statsLegendDep, depEntries, depTotal);
+  } else {
+    els.statsLegendDep.innerHTML = '';
+  }
+  if (arrEntries.length) {
+    drawPie(els.statsChartArr, arrEntries);
+    pieLegend(els.statsLegendArr, arrEntries, arrTotal);
+  } else {
+    els.statsLegendArr.innerHTML = '';
+  }
+  const routes = topRoutes(5);
+  els.statsRoutes.innerHTML = '';
+  for (const [route, count] of routes) {
+    const li = document.createElement('li');
+    li.textContent = route + ' — ' + count + (count > 1 ? ' vols' : ' vol');
+    els.statsRoutes.appendChild(li);
+  }
+  if (!routes.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Pas encore de routes à afficher.';
+    els.statsRoutes.appendChild(li);
+  }
+}
+
+function topRoutes(n) {
+  const counts = new Map();
+  for (const f of flights) {
+    const o = f.origin ? airportLabel(f.origin) : '';
+    const d = f.destination ? airportLabel(f.destination) : '';
+    if (!o || !d || o === '?' || d === '?' || o === d) continue;
+    const key = [o, d].sort().join(' ↔ ');
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+
+function populateStats() {
+  const freq = airportFrequency();
+  populateAirportSelect(els.statsAirport, freq);
+  if (!els.statsAirport.value) {
+    const first = [...els.statsAirport.options].find((o) => o.value);
+    if (first) els.statsAirport.value = first.value;
+  }
+  renderStats();
+}
+
 function daysAgoIso(n) {
   return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 }
@@ -2484,7 +2623,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '97';
+const APP_VERSION = '98';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2506,6 +2645,8 @@ function init() {
       els.dlToggle.classList.toggle('active', open);
       document.getElementById('filters-panel').classList.add('hidden');
       els.filtersToggle.classList.remove('active');
+      document.getElementById('stats-panel').classList.add('hidden');
+      els.statsToggle.classList.remove('active');
     });
   }
   if (els.filtersToggle) {
@@ -2514,6 +2655,22 @@ function init() {
       els.filtersToggle.classList.toggle('active', open);
       document.getElementById('dl-panel').classList.add('hidden');
       els.dlToggle.classList.remove('active');
+      document.getElementById('stats-panel').classList.add('hidden');
+      els.statsToggle.classList.remove('active');
+    });
+  }
+  if (els.statsToggle) {
+    els.statsToggle.addEventListener('click', () => {
+      const open = document.getElementById('stats-panel').classList.toggle('hidden') === false;
+      els.statsToggle.classList.toggle('active', open);
+      document.getElementById('dl-panel').classList.add('hidden');
+      els.dlToggle.classList.remove('active');
+      document.getElementById('filters-panel').classList.add('hidden');
+      els.filtersToggle.classList.remove('active');
+      if (open) requestAnimationFrame(populateStats);
+    });
+    els.statsAirport.addEventListener('change', () => {
+      requestAnimationFrame(renderStats);
     });
   }
   els.btnExport.addEventListener('click', exportJson);
