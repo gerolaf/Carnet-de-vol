@@ -2326,7 +2326,7 @@ function statsCounters() {
       if (label && label !== '?') aeroports.add(label);
     }
     if (o && d && o !== '?' && d !== '?' && o !== d) {
-      routes.add([o, d].sort().join(' ↔ '));
+      routes.add(o + ' → ' + d);
     }
     for (const p of [f.origin, f.destination]) {
       const pays_ = p ? icaoCountry(p.icao) : null;
@@ -2674,7 +2674,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '99';
+const APP_VERSION = '100';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
