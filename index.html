@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#a1235e">
   <title>Carnet de vol — Traces GPS</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=96">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=96">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=97">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=97">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=96">
+  <link rel="stylesheet" href="style.css?v=97">
 </head>
 <body>
   <header>
@@ -69,14 +69,22 @@
   <section id="filters-panel" class="tool-panel hidden">
     <section class="filters">
       <h2>Filtres</h2>
-      <div class="filter-row">
+      <div class="filter-row filter-route">
         <div class="filter-field">
           <label for="filter-from">Depuis</label>
           <select id="filter-from"></select>
         </div>
         <div class="filter-field">
+          <label for="filter-rwy-dep">Piste dep.</label>
+          <select id="filter-rwy-dep"><option value="">Toutes</option></select>
+        </div>
+        <div class="filter-field">
           <label for="filter-to">Vers</label>
           <select id="filter-to"></select>
+        </div>
+        <div class="filter-field">
+          <label for="filter-rwy-arr">Piste arr.</label>
+          <select id="filter-rwy-arr"><option value="">Toutes</option></select>
         </div>
       </div>
       <div class="filter-row">
@@ -140,7 +148,7 @@
     <div id="map-wrap">
       <div id="map"></div>
       <div id="map-tools">
-        <div class="sort-row">
+        <div class="sort-row map-selects">
           <select id="shade-mode" title="Dégradé de couleur">
             <option value="progress">Départ → Arrivée</option>
             <option value="none">Aucun</option>
@@ -149,16 +157,18 @@
             <option value="duration">Durée</option>
             <option value="dist">Distance</option>
           </select>
-          <label class="heat-toggle"><input type="checkbox" id="heat-toggle">🔥</label>
-          <label class="heat-toggle"><input type="checkbox" id="direct-toggle" title="Traces directes : une ligne par route, épaisseur = fréquence">📏</label>
-          <button type="button" id="show-all-btn" title="Afficher tous les vols (par défaut : 30 derniers jours)">30 j</button>
-          <button type="button" id="complete-btn" title="Afficher uniquement les traces complètes">Complètes</button>
           <select id="sort-key" title="Trier par">
             <option value="date">Date</option>
             <option value="nm">Distance</option>
             <option value="duration">Durée</option>
             <option value="speed">Vitesse</option>
           </select>
+        </div>
+        <div class="sort-row map-buttons">
+          <label class="heat-toggle"><input type="checkbox" id="heat-toggle">🔥</label>
+          <label class="heat-toggle"><input type="checkbox" id="direct-toggle" title="Traces directes : une ligne par route, épaisseur = fréquence">📏</label>
+          <button type="button" id="show-all-btn" title="Afficher tous les vols (par défaut : 30 derniers jours)">30 j</button>
+          <button type="button" id="complete-btn" title="Afficher uniquement les traces complètes">Complètes</button>
           <button type="button" id="sort-dir" title="Inverser l'ordre">↓</button>
         </div>
       </div>
@@ -201,6 +211,6 @@
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     }
   </script>
-  <script src="app.js?v=96"></script>
+  <script src="app.js?v=97"></script>
 </body>
 </html>

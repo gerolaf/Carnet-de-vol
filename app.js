@@ -148,6 +148,8 @@ const els = {
   filterReg: document.getElementById('filter-reg'),
   filterAirline: document.getElementById('filter-airline'),
   filterType: document.getElementById('filter-type'),
+  filterRwyDep: document.getElementById('filter-rwy-dep'),
+  filterRwyArr: document.getElementById('filter-rwy-arr'),
   rwyDep: document.getElementById('rwy-dep'),
   rwyArr: document.getElementById('rwy-arr'),
   completeBtn: document.getElementById('complete-btn'),
@@ -1663,6 +1665,30 @@ function progressSegments(f, cap) {
   return segs;
 }
 
+const ALT_COLOR_STOPS = [
+  [0, [0, 200, 90]],
+  [10000, [255, 235, 59]],
+  [20000, [255, 152, 0]],
+  [30000, [244, 67, 54]],
+  [40000, [183, 28, 28]],
+];
+
+function altitudeColorRgb(altFt) {
+  const ft = Math.max(0, altFt || 0);
+  if (ft >= ALT_COLOR_STOPS[ALT_COLOR_STOPS.length - 1][0]) {
+    return ALT_COLOR_STOPS[ALT_COLOR_STOPS.length - 1][1];
+  }
+  for (let i = 1; i < ALT_COLOR_STOPS.length; i++) {
+    const [hi, hiCol] = ALT_COLOR_STOPS[i];
+    const [lo, loCol] = ALT_COLOR_STOPS[i - 1];
+    if (ft <= hi) {
+      const t = (ft - lo) / (hi - lo);
+      return mixColor(loCol, hiCol, t);
+    }
+  }
+  return ALT_COLOR_STOPS[0][1];
+}
+
 function altitudeSegments(f, cap) {  const pts = (f.path || []).filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]) && Number.isFinite(p[3]));
   const step = Math.max(1, Math.ceil(pts.length / (cap || 300)));
   const segs = [];
@@ -2033,10 +2059,77 @@ function normalizeReg(value) {
   return (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+function airportFrequency() {
+  const freq = new Map();
+  for (const f of flights) {
+    for (const p of [f.origin, f.destination]) {
+      const label = p ? airportLabel(p) : '';
+      if (label && label !== '?') freq.set(label, (freq.get(label) || 0) + 1);
+    }
+  }
+  return freq;
+}
+
+function populateAirportSelect(sel, freq) {
+  const current = sel.value;
+  const values = new Set();
+  for (const f of flights) {
+    for (const p of [f.origin, f.destination]) {
+      const label = p ? airportLabel(p) : '';
+      if (label && label !== '?') values.add(label);
+    }
+  }
+  const parFreq = [...values].sort((a, b) => (freq.get(b) || 0) - (freq.get(a) || 0) || a.localeCompare(b));
+  const order = parFreq.slice(0, 5).concat(parFreq.slice(5).sort((a, b) => a.localeCompare(b)));
+  sel.innerHTML = '';
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = 'Tous';
+  sel.appendChild(all);
+  for (const v of order) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    sel.appendChild(opt);
+  }
+  if ([...sel.options].some((o) => o.value === current)) sel.value = current;
+}
+
+function fillRunwaySelect(sel, set) {
+  const current = sel.value;
+  sel.innerHTML = '';
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = 'Toutes';
+  sel.appendChild(all);
+  for (const v of [...set].sort()) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    sel.appendChild(opt);
+  }
+  if (current && set.has(current)) sel.value = current;
+}
+
+function populateRunwayFilters() {
+  const from = els.filterFrom.value.trim();
+  const to = els.filterTo.value.trim();
+  const depSet = new Set();
+  const arrSet = new Set();
+  for (const f of flights) {
+    if (from && airportMatches(f.origin, from) && f.rwyDep) depSet.add(String(f.rwyDep).toUpperCase());
+    if (to && airportMatches(f.destination, to) && f.rwyArr) arrSet.add(String(f.rwyArr).toUpperCase());
+  }
+  fillRunwaySelect(els.filterRwyDep, depSet);
+  fillRunwaySelect(els.filterRwyArr, arrSet);
+}
+
 function populateFilterSelects() {
+  const freq = airportFrequency();
+  populateAirportSelect(els.filterFrom, freq);
+  populateAirportSelect(els.filterTo, freq);
+  populateRunwayFilters();
   const defs = [
-    { el: els.filterFrom, get: (f) => (f.origin ? airportLabel(f.origin) : '') },
-    { el: els.filterTo, get: (f) => (f.destination ? airportLabel(f.destination) : '') },
     { el: els.filterReg, get: (f) => f.registration },
     { el: els.filterAirline, get: (f) => f.airline },
     { el: els.filterType, get: (f) => normAircraftType(f.aircraftType) },
@@ -2078,6 +2171,10 @@ function flightMatchesFilters(f) {
   const airline = els.filterAirline.value.trim();
   if (from && !airportMatches(f.origin, from)) return false;
   if (to && !airportMatches(f.destination, to)) return false;
+  const rwyDep = els.filterRwyDep.value.trim().toUpperCase();
+  if (rwyDep && (f.rwyDep || '').toUpperCase() !== rwyDep) return false;
+  const rwyArr = els.filterRwyArr.value.trim().toUpperCase();
+  if (rwyArr && (f.rwyArr || '').toUpperCase() !== rwyArr) return false;
   if (dateFrom && f.date < dateFrom) return false;
   if (dateTo && f.date > dateTo) return false;
   if (reg && normalizeReg(f.registration) !== reg) return false;
@@ -2387,7 +2484,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '96';
+const APP_VERSION = '97';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -2421,8 +2518,9 @@ function init() {
   }
   els.btnExport.addEventListener('click', exportJson);
   els.btnSync.addEventListener('click', () => syncFlights(false));
-  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType, els.filterComplete]) {
+  for (const input of [els.filterFrom, els.filterTo, els.filterDateFrom, els.filterDateTo, els.filterReg, els.filterAirline, els.filterType, els.filterComplete, els.filterRwyDep, els.filterRwyArr]) {
     input.addEventListener('change', () => {
+      if (input === els.filterFrom || input === els.filterTo) populateRunwayFilters();
       updateCompleteButton();
       renderList();
       drawMap();
@@ -2478,6 +2576,9 @@ function init() {
     els.filterAirline.value = '';
     els.filterType.value = '';
     els.filterComplete.checked = false;
+    els.filterRwyDep.value = '';
+    els.filterRwyArr.value = '';
+    populateRunwayFilters();
     updateCompleteButton();
     renderList();
     drawMap();

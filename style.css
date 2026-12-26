@@ -613,6 +613,22 @@ details[open] summary { margin-bottom: 0.5rem; }
   gap: 0.5rem;
 }
 
+.filter-route .filter-field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.filter-route select {
+  width: 100%;
+  padding-left: 0.2rem;
+  padding-right: 0.2rem;
+}
+
+#map-tools .map-buttons {
+  margin-top: 0.35rem;
+  justify-content: center;
+}
+
 .filter-field {
   flex: 1;
   display: flex;
