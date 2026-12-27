@@ -1022,6 +1022,37 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return 2 * 6371 * Math.asin(Math.sqrt(s));
 }
 
+function greatCirclePoints(a, b, maxDeg) {
+  const toRad = (x) => x * Math.PI / 180;
+  const toDeg = (x) => x * 180 / Math.PI;
+  const lat1 = toRad(a.lat), lon1 = toRad(a.lon);
+  const lat2 = toRad(b.lat), lon2 = toRad(b.lon);
+  const d = 2 * Math.asin(Math.sqrt(
+    Math.pow(Math.sin((lat2 - lat1) / 2), 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.pow(Math.sin((lon2 - lon1) / 2), 2)));
+  if (!Number.isFinite(d) || d < 1e-9) return [[a.lat, a.lon], [b.lat, b.lon]];
+  const n = Math.max(2, Math.min(96, Math.ceil(toDeg(d) / (maxDeg || 2))));
+  const A = [Math.cos(lat1) * Math.cos(lon1), Math.cos(lat1) * Math.sin(lon1), Math.sin(lat1)];
+  const B = [Math.cos(lat2) * Math.cos(lon2), Math.cos(lat2) * Math.sin(lon2), Math.sin(lat2)];
+  const sinD = Math.sin(d);
+  const pts = [];
+  let prevLon = null;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const w1 = Math.sin((1 - t) * d) / sinD;
+    const w2 = Math.sin(t * d) / sinD;
+    const x = w1 * A[0] + w2 * B[0];
+    const y = w1 * A[1] + w2 * B[1];
+    const z = w1 * A[2] + w2 * B[2];
+    const lat = toDeg(Math.asin(Math.max(-1, Math.min(1, z))));
+    let lon = toDeg(Math.atan2(y, x));
+    if (prevLon !== null) lon += 360 * Math.round((prevLon - lon) / 360);
+    prevLon = lon;
+    pts.push([lat, lon]);
+  }
+  return pts;
+}
+
 function legNear(leg, lat, lon, position) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
   const p = position === 'start' ? leg.points[0] : leg.points[leg.points.length - 1];
@@ -1366,10 +1397,10 @@ function metricValue(f, mode) {
   return stats.seconds;
 }
 
-function metricScale(mode) {
+function metricScale(mode, list) {
   let min = Infinity;
   let max = -Infinity;
-  for (const f of flights) {
+  for (const f of (Array.isArray(list) ? list : flights)) {
     const v = metricValue(f, mode);
     if (!Number.isFinite(v) || v <= 0) continue;
     if (v < min) min = v;
@@ -1541,7 +1572,7 @@ function updateLegend() {
     legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(0,102,255),rgb(255,122,0))"></span>'
       + '<em>départ → arrivée</em>';
   } else if (metricOn) {
-    const scale = metricScale(shadeMode);
+    const scale = metricScale(shadeMode, visibleFlights());
     legendEl.title = 'Du vert fluo au rose fluo : vitesse sol le long de la trace (comme pour l\'altitude).';
     legendEl.innerHTML = '<span class="legend-bar" style="background:' + rampCssGradient(VALUE_RAMP) + '"></span>'
       + '<em>' + label + ' : ' + rangeText(scale) + '</em>';
@@ -2739,7 +2770,7 @@ function drawMap() {
   const heatOn = els.heatToggle.checked;
   const directOn = !!(els.directToggle && els.directToggle.checked);
   updateLegend();
-  const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode) : null;
+  const scale = (shadeMode === 'speed' || shadeMode === 'duration' || shadeMode === 'dist') ? metricScale(shadeMode, shown) : null;
   const bounds = [];
   const airports = new Map();
   const airportCounts = new Map();
@@ -2826,7 +2857,7 @@ function drawMap() {
     }
     for (const r of routes.values()) {
       const t = r.n / maxRoute;
-      L.polyline([[r.o.lat, r.o.lon], [r.d.lat, r.d.lon]], {
+      L.polyline(greatCirclePoints(r.o, r.d), {
         color: '#0066ff',
         weight: 1 + 11 * t,
         opacity: 0.45 + 0.5 * t,
@@ -3009,7 +3040,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '113';
+const APP_VERSION = '114';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
