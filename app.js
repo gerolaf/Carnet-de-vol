@@ -1536,7 +1536,7 @@ function updateLegend() {
       + rampCssGradient(ALT_COLOR_STOPS.map(([ft, c]) => [ft / 40000, c])) + '"></span>'
       + '<em>altitude : basse → haute</em>';
   } else if (shadeMode === 'progress') {
-    legendEl.title = 'Bleu = au départ du vol, orange = à l\'arrivée. La couleur suit la progression du vol.';
+    legendEl.title = 'Bleu = montée, dégradé bleu → orange pendant la croisière, orange = descente.';
     legendEl.innerHTML = '<span class="legend-bar" style="background:linear-gradient(90deg,rgb(0,102,255),rgb(255,122,0))"></span>'
       + '<em>départ → arrivée</em>';
   } else if (metricOn) {
@@ -1677,12 +1677,41 @@ function progressColorRgb(t) {
   return [0, 1, 2].map((c) => Math.round(PROGRESS_FROM[c] + (PROGRESS_TO[c] - PROGRESS_FROM[c]) * x));
 }
 
+function progressPhases(pts) {
+  if (!Array.isArray(pts) || pts.length < 4) return null;
+  const alts = pts.map((p) => (Array.isArray(p) && Number.isFinite(p[3]) ? p[3] : null));
+  if (alts.some((a) => a === null)) return null;
+  const maxAlt = Math.max(...alts);
+  if (!(maxAlt > 0)) return null;
+  const threshold = maxAlt * 0.9;
+  let climbEnd = -1;
+  for (let i = 0; i < alts.length; i++) {
+    if (alts[i] >= threshold) { climbEnd = i; break; }
+  }
+  let descentStart = -1;
+  for (let i = alts.length - 1; i >= 0; i--) {
+    if (alts[i] >= threshold) { descentStart = i; break; }
+  }
+  if (climbEnd < 0 || descentStart - climbEnd < 1) return null;
+  return { climbEnd, descentStart };
+}
+
 function progressSegments(f, cap) {
-  const pts = pathPoints(f);
+  const raw = (Array.isArray(f.path) ? f.path : [])
+    .filter((p) => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
+  const pts = raw.map((p) => [p[1], p[2]]);
   const step = Math.max(1, Math.ceil(pts.length / (cap || 300)));
+  const phases = progressPhases(raw);
   const segs = [];
   for (let i = step; i < pts.length; i += step) {
-    const t = i / Math.max(1, pts.length - 1);
+    let t;
+    if (phases) {
+      if (i <= phases.climbEnd) t = 0;
+      else if (i >= phases.descentStart) t = 1;
+      else t = (i - phases.climbEnd) / (phases.descentStart - phases.climbEnd);
+    } else {
+      t = i / Math.max(1, pts.length - 1);
+    }
     segs.push({ a: [pts[i - step][0], pts[i - step][1]], b: [pts[i][0], pts[i][1]], color: 'rgb(' + progressColorRgb(t).join(',') + ')' });
   }
   return segs;
@@ -2956,7 +2985,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '111';
+const APP_VERSION = '112';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
