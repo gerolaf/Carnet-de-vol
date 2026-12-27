@@ -119,6 +119,7 @@ let map = null;
 let traceLayer = null;
 let heatLayer = null;
 let legendEl = null;
+let airportZoomSave = null;
 let showAllFlights = false;
 
 const els = {
@@ -1680,19 +1681,30 @@ function progressColorRgb(t) {
 function progressPhases(pts) {
   if (!Array.isArray(pts) || pts.length < 4) return null;
   const alts = pts.map((p) => (Array.isArray(p) && Number.isFinite(p[3]) ? p[3] : null));
+  let last = null;
+  for (let i = 0; i < alts.length; i++) {
+    if (alts[i] === null) alts[i] = last; else last = alts[i];
+  }
+  let nxt = null;
+  for (let i = alts.length - 1; i >= 0; i--) {
+    if (alts[i] === null) alts[i] = nxt; else nxt = alts[i];
+  }
   if (alts.some((a) => a === null)) return null;
-  const maxAlt = Math.max(...alts);
-  if (!(maxAlt > 0)) return null;
-  const threshold = maxAlt * 0.9;
+  const valid = alts.filter((a) => a > 0 && a <= 50000);
+  if (valid.length < 4) return null;
+  const sorted = [...valid].sort((a, b) => a - b);
+  const cruise = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))];
+  if (!(cruise > 0)) return null;
+  const threshold = cruise * 0.9;
   let climbEnd = -1;
   for (let i = 0; i < alts.length; i++) {
     if (alts[i] >= threshold) { climbEnd = i; break; }
   }
-  let descentStart = -1;
+  let descentStart = alts.length;
   for (let i = alts.length - 1; i >= 0; i--) {
-    if (alts[i] >= threshold) { descentStart = i; break; }
+    if (alts[i] >= threshold) { descentStart = i + 1; break; }
   }
-  if (climbEnd < 0 || descentStart - climbEnd < 1) return null;
+  if (climbEnd < 0 || descentStart - climbEnd < 2) return null;
   return { climbEnd, descentStart };
 }
 
@@ -2848,8 +2860,20 @@ function drawMap() {
     const op = (0.25 + 0.75 * Math.min(1, Math.sqrt(cnt / 25))).toFixed(2);
     L.marker([place.lat, place.lon], {
       icon: L.divIcon({ className: 'airport-label', html: '<span style="opacity:' + op + '">' + airportLabel(place) + '</span>', iconSize: [0, 0] }),
-      interactive: false,
+      interactive: true,
       keyboard: false,
+    }).on('click', () => {
+      const c = map.getCenter();
+      const nearPlace = Math.abs(c.lat - place.lat) < 0.2 && Math.abs(c.lng - place.lon) < 0.3;
+      if (airportZoomSave && nearPlace && map.getZoom() <= 10) {
+        map.setView(airportZoomSave.center, airportZoomSave.zoom);
+        airportZoomSave = null;
+      } else {
+        airportZoomSave = { center: c, zoom: map.getZoom() };
+        const dLat = 50 / 111;
+        const dLon = 50 / (111 * Math.cos(place.lat * Math.PI / 180));
+        map.fitBounds([[place.lat - dLat, place.lon - dLon], [place.lat + dLat, place.lon + dLon]]);
+      }
     }).addTo(traceLayer);
   }
 }
@@ -2985,7 +3009,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '112';
+const APP_VERSION = '113';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
