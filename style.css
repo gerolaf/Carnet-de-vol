@@ -721,6 +721,12 @@ details[open] summary { margin-bottom: 0.5rem; }
   border-color: #3b82f6;
 }
 
+.stat-card.static {
+  cursor: default;
+  background: #eef7ee;
+  border-color: #86c98d;
+}
+
 .stats-detail {
   margin: 0.4rem 0 0.2rem;
   padding: 0.2rem 0.2rem 0.2rem 1.1rem;

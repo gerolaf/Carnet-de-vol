@@ -166,6 +166,8 @@ const els = {
   statRoutes: document.getElementById('stat-routes'),
   statAeroports: document.getElementById('stat-aeroports'),
   statPays: document.getElementById('stat-pays'),
+  statHeuresBloc: document.getElementById('stat-heures-bloc'),
+  statHeuresVol: document.getElementById('stat-heures-vol'),
   statDetail: document.getElementById('stats-detail'),
   filterMonth: document.getElementById('filter-month'),
   filterYear: document.getElementById('filter-year'),
@@ -2476,6 +2478,14 @@ function renderStats() {
   els.statRoutes.textContent = c.routes;
   els.statAeroports.textContent = c.aeroports;
   els.statPays.textContent = c.pays;
+  let blocTotal = 0;
+  let volTotal = 0;
+  for (const f of visibleFlights()) {
+    blocTotal += effectiveBlockSeconds(f);
+    volTotal += effectiveAirSeconds(f);
+  }
+  els.statHeuresBloc.textContent = blocTotal > 0 ? formatDuration(blocTotal) : '0 h 00';
+  els.statHeuresVol.textContent = volTotal > 0 ? formatDuration(volTotal) : '0 h 00';
   const dep = statsRunwayEntries('dep');
   const arr = statsRunwayEntries('arr');
   const depEntries = dep.withRwy.slice();
@@ -2946,7 +2956,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '110';
+const APP_VERSION = '111';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
