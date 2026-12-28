@@ -1918,17 +1918,20 @@ function renderList() {
     timesBox.className = 'fc-times';
     const timesGrid = document.createElement('div');
     timesGrid.className = 'fc-times-grid';
-    const saveTimes = async () => {
-      f.timesManual = true;
+    const saveFlight = async (msg) => {
       try {
         await dbPutMany([f]);
         await reloadFlights();
         renderList();
         drawMap();
-        setStatus('Horaire corrigé.', 'success');
+        setStatus(msg, 'success');
       } catch (err) {
         setStatus('Impossible d\'enregistrer : ' + err, 'error');
       }
+    };
+    const saveTimes = () => {
+      f.timesManual = true;
+      return saveFlight('Horaire corrigé.');
     };
     const makeTimeInput = (val, big, apply) => {
       const input = document.createElement('input');
@@ -1977,9 +1980,33 @@ function renderList() {
     if ([t.blockOut, t.takeoff, t.landing, t.blockIn].some(Number.isFinite)) {
       chartBox.appendChild(timesBox);
     }
-    if ([t.blockOut, t.takeoff, t.landing, t.blockIn].some(Number.isFinite)) {
-      chartBox.appendChild(timesBox);
-    }
+    const rwyRow = document.createElement('div');
+    rwyRow.className = 'fc-rwy-edit';
+    const mkRwyInput = (placeholder, val, apply) => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 't';
+      input.placeholder = placeholder;
+      input.title = 'Modifier la piste';
+      input.maxLength = 8;
+      if (val) input.value = val;
+      input.addEventListener('click', (e) => e.stopPropagation());
+      input.addEventListener('input', () => {
+        input.value = input.value.toUpperCase();
+      });
+      input.addEventListener('change', () => {
+        apply(input.value.trim().toUpperCase() || null);
+        saveFlight('Piste mise à jour.');
+      });
+      return input;
+    };
+    const rwyLbl = document.createElement('span');
+    rwyLbl.className = 'rowlbl';
+    rwyLbl.textContent = 'PISTE';
+    rwyRow.appendChild(rwyLbl);
+    rwyRow.appendChild(mkRwyInput('🛫 dép.', f.rwyDep, (v) => { f.rwyDep = v; }));
+    rwyRow.appendChild(mkRwyInput('🛬 arr.', f.rwyArr, (v) => { f.rwyArr = v; }));
+    chartBox.appendChild(rwyRow);
     chartBox.appendChild(chartCanvas);
 
     li.addEventListener('click', () => {
@@ -3138,7 +3165,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '115';
+const APP_VERSION = '116';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
