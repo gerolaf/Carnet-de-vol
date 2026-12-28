@@ -3015,6 +3015,104 @@ function completerAirport(place) {
   });
 }
 
+async function importPilotlogCsv(file) {
+  try {
+    const buf = await file.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    } catch (e) {
+      text = new TextDecoder('windows-1252').decode(buf);
+    }
+    const lignes = text.split(/\r\n|\r|\n/).filter((l) => l.trim());
+    if (lignes.length < 2) throw new Error('fichier vide');
+    const sep = lignes[0].split(';').length >= lignes[0].split(',').length ? ';' : ',';
+    const entetes = lignes[0].split(sep).map((s) => s.trim());
+    const col = (nom) => entetes.indexOf(nom);
+    for (const nom of ['PILOTLOG_DATE', 'AF_DEP', 'AF_ARR', 'TIME_DEP', 'TIME_TO', 'TIME_LDG', 'TIME_ARR']) {
+      if (col(nom) < 0) throw new Error('colonne « ' + nom + ' » absente : ce fichier ne ressemble pas à un export PILOTLOG');
+    }
+    const parseH = (s) => {
+      const m = /^(\d{1,3}):(\d{2})$/.exec((s || '').trim());
+      return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 : null;
+    };
+    const parseD = (s) => {
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((s || '').trim());
+      return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : null;
+    };
+    const parRoute = new Map();
+    const parVol = new Map();
+    for (const ligne of lignes.slice(1)) {
+      const c = ligne.split(sep);
+      const date = parseD(c[col('PILOTLOG_DATE')]);
+      const toS = parseH(c[col('TIME_TO')]);
+      const dep = (c[col('AF_DEP')] || '').trim().toUpperCase();
+      const arr = (c[col('AF_ARR')] || '').trim().toUpperCase();
+      const depS = parseH(c[col('TIME_DEP')]);
+      const ldgS = parseH(c[col('TIME_LDG')]);
+      const arrS = parseH(c[col('TIME_ARR')]);
+      if (!date || !dep || !arr || toS === null || depS === null || ldgS === null || arrS === null) continue;
+      const rec = {
+        date, dep, arr,
+        cs: (c[col('FLIGHTNUMBER')] || '').trim().toUpperCase(),
+        depS, toS, ldgS, arrS,
+        rwyDep: (c[col('DEP_RWY')] || '').trim().toUpperCase() || null,
+        rwyArr: (c[col('ARR_RWY')] || '').trim().toUpperCase() || null,
+      };
+      const cleRoute = date + '|' + dep + '|' + arr;
+      if (!parRoute.has(cleRoute)) parRoute.set(cleRoute, []);
+      parRoute.get(cleRoute).push(rec);
+      if (rec.cs) parVol.set(cleRoute + '|' + rec.cs, rec);
+    }
+    if (!parRoute.size) throw new Error('aucune ligne exploitable dans ce fichier');
+    const epochOn = (dateStr, secs, dayOffset) => {
+      const p = dateStr.split('-').map(Number);
+      return Date.UTC(p[0], p[1] - 1, p[2] + (dayOffset || 0)) / 1000 + secs;
+    };
+    let match = 0;
+    let horaires = 0;
+    let gardes = 0;
+    let pistes = 0;
+    const modifies = new Set();
+    for (const f of flights) {
+      const o = (((f.origin || {}).icao) || '').toUpperCase();
+      const d = (((f.destination || {}).icao) || '').toUpperCase();
+      const cle = f.date + '|' + o + '|' + d;
+      let rec = parVol.get(cle + '|' + (f.callsign || '').toUpperCase());
+      if (!rec) {
+        const liste = parRoute.get(cle) || [];
+        if (liste.length === 1) rec = liste[0];
+        else continue;
+      }
+      match++;
+      if ([f.blockOut, f.takeoff, f.landing, f.blockIn].some(Number.isFinite)) {
+        gardes++;
+      } else {
+        f.blockOut = epochOn(f.date, rec.depS, 0);
+        f.takeoff = epochOn(f.date, rec.toS, 0);
+        f.landing = epochOn(f.date, rec.ldgS, rec.ldgS < rec.toS ? 1 : 0);
+        f.blockIn = epochOn(f.date, rec.arrS, rec.arrS < rec.depS ? 1 : 0);
+        f.timesManual = true;
+        horaires++;
+      }
+      if (!f.rwyDep && rec.rwyDep) { f.rwyDep = rec.rwyDep; pistes++; }
+      if (!f.rwyArr && rec.rwyArr) { f.rwyArr = rec.rwyArr; pistes++; }
+      modifies.add(f);
+    }
+    if (modifies.size) {
+      await dbPutMany(Array.from(modifies));
+      modifies.forEach((f) => visibleIds.add(f.id));
+      saveVisible();
+      await reloadFlights();
+    }
+    setStatus('Carnet officiel lu : ' + match + ' vols reconnus, ' + horaires + ' horaires complets ajoutés'
+      + (gardes ? ' (' + gardes + ' déjà saisis, conservés)' : '')
+      + ', ' + pistes + ' pistes complétées. Vos traces et vols récents sont intacts.', 'success');
+  } catch (err) {
+    setStatus('Import des horaires impossible : ' + (err.message || 'erreur inattendue'), 'error');
+  }
+}
+
 async function importJson(file) {
   try {
     const text = await file.text();
@@ -3040,7 +3138,7 @@ async function importJson(file) {
   }
 }
 
-const APP_VERSION = '114';
+const APP_VERSION = '115';
 
 function showVersion() {
   const footer = document.getElementById('app-version');
@@ -3217,6 +3315,10 @@ function init() {
   });
   els.importFile.addEventListener('change', (e) => {
     if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('import-csv').addEventListener('change', (e) => {
+    if (e.target.files && e.target.files[0]) importPilotlogCsv(e.target.files[0]);
     e.target.value = '';
   });
   loadDeleted();
